@@ -92,18 +92,21 @@ export async function scanDirectory(
           fileNode.extension = entry.name.includes('.')
             ? entry.name.split('.').pop()
             : undefined;
+          console.log(`[FileScanner] Found file: ${fullPath} (${stat.size} bytes)`);
         } else {
-          // Recursively scan subdirectories (limit depth to avoid performance issues)
+          // Recursively scan subdirectories (increased depth limit)
           const depth = path.split('/').filter(Boolean).length;
-          if (depth < 3) {
+          if (depth < 5) { // Increased from 3 to 5 levels
             try {
               fileNode.children = await scanDirectory(fullPath, directory);
+              console.log(`[FileScanner] Scanned folder: ${fullPath} (${fileNode.children.length} items)`);
             } catch (err) {
               // Permission denied or other error - skip subdirectory
               console.warn(`Cannot scan subdirectory: ${fullPath}`, err);
               fileNode.children = [];
             }
           } else {
+            console.warn(`[FileScanner] Depth limit reached for: ${fullPath}`);
             fileNode.children = [];
           }
         }
@@ -132,6 +135,8 @@ export async function scanCommonDirectories(
     throw new Error('File scanning only available on native platforms');
   }
 
+  console.log('[FileScanner] Starting scan of common directories...');
+
   const directories = [
     { name: 'Download', path: 'Download' },
     { name: 'Documents', path: 'Documents' },
@@ -148,9 +153,33 @@ export async function scanCommonDirectories(
     const dir = directories[i];
 
     try {
+      console.log(`[FileScanner] Scanning ${dir.name}...`);
       onProgress?.(i + 1, directories.length);
 
       const files = await scanDirectory(dir.path, Directory.ExternalStorage);
+      console.log(`[FileScanner] ${dir.name}: Found ${files.length} top-level items`);
+
+      // Count actual files recursively
+      const countFiles = (nodes: FileNode[]): { files: number; folders: number } => {
+        let files = 0;
+        let folders = 0;
+        for (const node of nodes) {
+          if (node.type === 'folder') {
+            folders++;
+            if (node.children) {
+              const childCounts = countFiles(node.children);
+              files += childCounts.files;
+              folders += childCounts.folders;
+            }
+          } else {
+            files++;
+          }
+        }
+        return { files, folders };
+      };
+
+      const counts = countFiles(files);
+      console.log(`[FileScanner] ${dir.name}: ${counts.files} files, ${counts.folders} folders`);
 
       if (files.length > 0) {
         // Wrap in a top-level folder
@@ -159,7 +188,7 @@ export async function scanCommonDirectories(
           name: dir.name,
           path: `/${dir.name}`,
           type: 'folder',
-          size: files.reduce((sum, f) => sum + f.size, 0),
+          size: calculateTotalSize(files),
           modifiedAt: new Date(),
           createdAt: new Date(),
           children: files,
@@ -169,12 +198,28 @@ export async function scanCommonDirectories(
         allFiles.push(folderNode);
       }
     } catch (err) {
-      console.warn(`Cannot scan directory: ${dir.name}`, err);
+      console.error(`[FileScanner] Cannot scan directory: ${dir.name}`, err);
       // Continue with next directory
     }
   }
 
+  console.log(`[FileScanner] Scan complete. Found ${allFiles.length} top-level directories`);
   return allFiles;
+}
+
+/**
+ * Calculate total size recursively
+ */
+function calculateTotalSize(nodes: FileNode[]): number {
+  let total = 0;
+  for (const node of nodes) {
+    if (node.type === 'file') {
+      total += node.size;
+    } else if (node.children) {
+      total += calculateTotalSize(node.children);
+    }
+  }
+  return total;
 }
 
 /**

@@ -1,19 +1,19 @@
 // ============================================================================
 // AI Store - Manages AI model status and inference
 // Uses wllama (WebAssembly llama.cpp) for browser-based inference
+// Integrated with new model downloader system
 // ============================================================================
 
 import { createSignal } from 'solid-js';
 import type { AiStatus, DownloadProgress } from '../types';
+import { getModel } from '../lib/modelRegistry';
+import { isModelInstalled } from '../lib/modelDownloader';
 
 // Model configuration
-const MODEL_URL = 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf';
-const MODEL_SIZE_MB = 92;
+const MODEL_ID = 'smollm2-135m';
+const MODEL_INFO = getModel(MODEL_ID)!;
 const MODEL_STORAGE_KEY = 'smartstorage_ai_model';
 const MODEL_DOWNLOADED_KEY = 'smartstorage_model_downloaded';
-
-// Embedded model state
-let embeddedModelAvailable = false;
 
 // Check if running in Tauri environment
 const isTauri = () => {
@@ -24,68 +24,6 @@ const isTauri = () => {
 const isCapacitor = () => {
   return typeof window !== 'undefined' && 'Capacitor' in window;
 };
-
-// Paths to try for embedded model (in order of preference)
-const EMBEDDED_MODEL_PATHS = [
-  '/models/smollm2-135m-instruct-q4_k_m.gguf',
-  './models/smollm2-135m-instruct-q4_k_m.gguf',
-  'models/smollm2-135m-instruct-q4_k_m.gguf',
-  '/public/models/smollm2-135m-instruct-q4_k_m.gguf',
-];
-
-// Store which path works for later loading
-let workingModelPath: string | null = null;
-
-// Check if embedded model is available (Android APK)
-async function checkEmbeddedModel(): Promise<boolean> {
-  if (!isCapacitor()) {
-    console.log('Not running in Capacitor, skipping embedded model check');
-    return false;
-  }
-
-  console.log('Checking for embedded AI model in APK assets...');
-
-  // Try each path - use GET with range header to just check if file exists
-  // HEAD requests often don't work on Android local assets
-  for (const path of EMBEDDED_MODEL_PATHS) {
-    try {
-      console.log(`Trying path: ${path}`);
-      const response = await fetch(path, {
-        method: 'GET',
-        headers: {
-          'Range': 'bytes=0-1024' // Only fetch first 1KB to verify file exists
-        }
-      });
-
-      if (response.ok || response.status === 206) {
-        // Check if it looks like a GGUF file (magic number: 0x46554747 = "GGUF")
-        const buffer = await response.arrayBuffer();
-        const view = new DataView(buffer);
-        if (buffer.byteLength >= 4) {
-          const magic = view.getUint32(0, true);
-          if (magic === 0x46554747) { // "GGUF" in little-endian
-            console.log(`Embedded AI model found at: ${path}`);
-            workingModelPath = path;
-            embeddedModelAvailable = true;
-            return true;
-          }
-        }
-        // Even without magic check, if we got data and response is ok
-        if (buffer.byteLength > 0) {
-          console.log(`File found at ${path} (${buffer.byteLength} bytes preview)`);
-          workingModelPath = path;
-          embeddedModelAvailable = true;
-          return true;
-        }
-      }
-    } catch (e) {
-      console.log(`Path ${path} failed:`, e);
-    }
-  }
-
-  console.log('No embedded AI model found, will use download');
-  return false;
-}
 
 // Dynamic import for Tauri APIs
 let invoke: ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null = null;
@@ -188,21 +126,34 @@ function parseBackendStatus(backendStatus: unknown): AiStatus {
   return { type: 'not_downloaded' };
 }
 
-// Check if model is already downloaded (for web)
+// Check if model is already downloaded using new installer system
 async function checkModelDownloaded(): Promise<boolean> {
   try {
-    const downloaded = localStorage.getItem(MODEL_DOWNLOADED_KEY);
-    if (downloaded !== 'true') return false;
-
-    // Verify model exists in cache
-    if ('caches' in window) {
-      const cache = await caches.open(MODEL_STORAGE_KEY);
-      const response = await cache.match(MODEL_URL);
-      return response !== undefined;
-    }
+    // Use new model installer system
+    return isModelInstalled(MODEL_ID);
+  } catch (error) {
+    console.error('Error checking if model is downloaded:', error);
     return false;
+  }
+}
+
+// Get model URL from Cache API (where downloader stores it)
+async function getModelFromCache(): Promise<string | null> {
+  try {
+    const modelUrl = MODEL_INFO.url;
+    if (!modelUrl) return null;
+
+    // Get from Cache API
+    if ('caches' in window) {
+      const cache = await caches.open('ai-models');
+      const response = await cache.match(modelUrl);
+      if (response) {
+        return URL.createObjectURL(await response.blob());
+      }
+    }
+    return null;
   } catch (e) {
-    console.warn('Error checking model status:', e);
+    console.warn('Error getting model from cache:', e);
     return false;
   }
 }
