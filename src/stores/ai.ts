@@ -7,7 +7,7 @@
 import { createSignal } from 'solid-js';
 import type { AiStatus, DownloadProgress } from '../types';
 import { getModel } from '../lib/modelRegistry';
-import { isModelInstalled, getModelUrl } from '../lib/modelDownloader';
+import { isModelInstalled } from '../lib/modelDownloader';
 
 // Model configuration
 const MODEL_ID = 'smollm2-135m';
@@ -140,18 +140,20 @@ async function checkModelDownloaded(): Promise<boolean> {
 // Get model URL from Cache API (where downloader stores it)
 async function getModelFromCache(): Promise<string | null> {
   try {
-    const modelUrl = getModelUrl(MODEL_ID);
+    const modelUrl = MODEL_INFO.url;
     if (!modelUrl) return null;
 
     // Get from Cache API
     if ('caches' in window) {
       const cache = await caches.open('ai-models');
-      const response = await cache.match(MODEL_URL);
-      return response !== undefined;
+      const response = await cache.match(modelUrl);
+      if (response) {
+        return URL.createObjectURL(await response.blob());
+      }
     }
-    return false;
+    return null;
   } catch (e) {
-    console.warn('Error checking model status:', e);
+    console.warn('Error getting model from cache:', e);
     return false;
   }
 }
