@@ -6,9 +6,12 @@ import { createSignal, createMemo } from 'solid-js';
 import type { FileNode, FileStats } from '../types';
 import { generateDemoFiles, getFileStats, findFileByPath } from '../utils/demoData';
 import { sortFiles } from '../utils/fileTypes';
+import { isNativePlatform, scanCommonDirectories } from '../utils/fileScanner';
 
-// Initialize with demo data for web deployment
-const [files, setFiles] = createSignal<FileNode[]>(generateDemoFiles());
+// Initialize with empty array - will be populated after permission check
+const [files, setFiles] = createSignal<FileNode[]>([]);
+const [isLoading, setIsLoading] = createSignal(false);
+const [scanProgress, setScanProgress] = createSignal({ current: 0, total: 0 });
 const [currentPath, setCurrentPath] = createSignal<string>('/');
 const [selectedFiles, setSelectedFiles] = createSignal<Set<string>>(new Set());
 const [expandedFolders, setExpandedFolders] = createSignal<Set<string>>(new Set());
@@ -212,10 +215,36 @@ function getSelectedFiles(): FileNode[] {
 }
 
 /**
- * Refresh file list (reload demo data for web)
+ * Initialize file scanning based on platform
  */
-function refreshFiles(): void {
-  setFiles(generateDemoFiles());
+async function initializeFiles(): Promise<void> {
+  setIsLoading(true);
+
+  try {
+    if (isNativePlatform()) {
+      // Scan real device storage
+      const scannedFiles = await scanCommonDirectories((current, total) => {
+        setScanProgress({ current, total });
+      });
+      setFiles(scannedFiles);
+    } else {
+      // Use demo data for web
+      setFiles(generateDemoFiles());
+    }
+  } catch (error) {
+    console.error('Failed to initialize files:', error);
+    // Fallback to demo data on error
+    setFiles(generateDemoFiles());
+  } finally {
+    setIsLoading(false);
+  }
+}
+
+/**
+ * Refresh file list
+ */
+async function refreshFiles(): Promise<void> {
+  await initializeFiles();
   clearSelection();
   collapseAll();
 }
@@ -231,6 +260,8 @@ export const fileStore = {
   sortOrder,
   showHiddenFiles,
   searchQuery,
+  isLoading,
+  scanProgress,
 
   // Computed
   stats,
@@ -251,5 +282,6 @@ export const fileStore = {
   expandAll,
   collapseAll,
   getSelectedFiles,
+  initializeFiles,
   refreshFiles,
 };
