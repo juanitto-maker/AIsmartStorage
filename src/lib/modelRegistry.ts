@@ -5,7 +5,7 @@
  * Each model has metadata including URL, size, format, and requirements.
  */
 
-export type ModelFormat = 'onnx' | 'gguf' | 'wasm';
+export type ModelFormat = 'onnx' | 'gguf' | 'wasm' | 'ort' | 'tflite';
 export type ModelCategory = 'text' | 'vision' | 'audio' | 'ocr';
 
 export interface ModelInfo {
@@ -34,14 +34,14 @@ const R2_BASE_URL = 'https://pub-4760562b36954c64956ce33b8cedc7df.r2.dev';
  * Model Registry - All available AI models
  */
 export const MODEL_REGISTRY: Record<string, ModelInfo> = {
-  // Text Model - SmolLM2 (ONNX format for mobile)
+  // Text Model - SmolLM2 (GGUF format for mobile with wllama)
   'smollm2-135m': {
     id: 'smollm2-135m',
     name: 'SmolLM2-135M',
     description: 'AI chat assistant for natural language file organization',
-    size: 52428800, // 50MB (estimated ONNX size)
-    sizeHuman: '50 MB',
-    format: 'onnx',
+    size: 96468992, // 92MB (GGUF Q4_K_M quantized)
+    sizeHuman: '92 MB',
+    format: 'gguf',
     category: 'text',
     features: [
       'Natural language commands',
@@ -51,9 +51,9 @@ export const MODEL_REGISTRY: Record<string, ModelInfo> = {
     ],
     requirements: {
       minRamMB: 512,
-      minStorageMB: 60,
+      minStorageMB: 100,
     },
-    url: 'https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/resolve/main/onnx/model.onnx',
+    url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
     version: '1.0.0',
   },
 
