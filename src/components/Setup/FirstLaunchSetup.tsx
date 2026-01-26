@@ -2,6 +2,7 @@ import { createSignal, onMount, Show } from 'solid-js';
 import { downloadModel, type DownloadProgress } from '../../lib/modelDownloader';
 import { detectCapabilities } from '../../lib/systemCapabilities';
 import { formatBytes } from '../../lib/systemCapabilities';
+import { getModel } from '../../lib/modelRegistry';
 
 /**
  * First Launch Setup Screen
@@ -16,6 +17,9 @@ export function FirstLaunchSetup(props: { onComplete: () => void }) {
   const [error, setError] = createSignal<string | null>(null);
   const [isWiFi, setIsWiFi] = createSignal(true);
   const [canSkip, setCanSkip] = createSignal(true);
+
+  // Get model info from registry
+  const modelInfo = getModel('smollm2-135m');
 
   onMount(async () => {
     // Detect network type
@@ -71,7 +75,7 @@ export function FirstLaunchSetup(props: { onComplete: () => void }) {
 
   return (
     <div class="first-launch-setup min-h-screen bg-dark-900 flex items-center justify-center p-6">
-      <div class="setup-card bg-dark-800 rounded-2xl p-8 max-w-md w-full border border-dark-700 shadow-2xl">
+      <div class="setup-card bg-dark-800 rounded-2xl p-8 max-w-md w-full border border-dark-700 shadow-2xl max-h-[90vh] overflow-y-auto">
 
         {/* Welcome Step */}
         <Show when={step() === 'welcome'}>
@@ -109,12 +113,15 @@ export function FirstLaunchSetup(props: { onComplete: () => void }) {
             <div class="setup-info mb-6 p-4 bg-dark-700 rounded-lg text-left">
               <h3 class="font-semibold mb-2">Quick Setup Required</h3>
               <p class="text-sm text-dark-400 mb-3">
-                We need to download the AI model to enable smart features:
+                Download the core AI assistant for smart file organization:
               </p>
               <div class="flex items-center justify-between text-sm">
-                <span>SmolLM2-135M</span>
-                <span class="font-mono text-accent-primary">92 MB</span>
+                <span>{modelInfo.name} (Text AI)</span>
+                <span class="font-mono text-accent-primary">{modelInfo.sizeHuman}</span>
               </div>
+              <p class="text-xs text-dark-500 mt-2">
+                Optional modules (image/audio search) available later in Settings
+              </p>
               <Show when={!isWiFi()}>
                 <div class="mt-3 text-yellow-400 text-sm flex items-start gap-2">
                   <span>⚠️</span>
@@ -128,7 +135,7 @@ export function FirstLaunchSetup(props: { onComplete: () => void }) {
                 onClick={startSetup}
                 class="w-full btn btn-primary py-3 text-lg font-semibold"
               >
-                Start Setup (92 MB)
+                Start Setup ({modelInfo.sizeHuman})
               </button>
               <button
                 onClick={skipSetup}
@@ -150,7 +157,7 @@ export function FirstLaunchSetup(props: { onComplete: () => void }) {
             <div class="icon text-6xl mb-4 animate-pulse">📥</div>
             <h2 class="text-2xl font-bold mb-2">Setting Up Your AI...</h2>
             <p class="text-dark-400 mb-6">
-              Downloading SmolLM2 model
+              Downloading {modelInfo.name} ({modelInfo.sizeHuman})
             </p>
 
             <Show when={progress()}>
