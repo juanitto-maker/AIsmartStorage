@@ -1,0 +1,150 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - claude/plan-two-tier-architecture-CfrDJ
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare mobile build (remove embedded models)
+        run: node scripts/prepare-mobile-build.js
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Build Android APK
+        working-directory: ./android
+        run: ./gradlew assembleDebug
+
+      - name: Get APK path
+        id: apk
+        run: |
+          APK_PATH=$(find android/app/build/outputs/apk/debug -name "*.apk" | head -1)
+          APK_SIZE=$(ls -lh "$APK_PATH" | awk '{print $5}')
+          echo "path=$APK_PATH" >> $GITHUB_OUTPUT
+          echo "size=$APK_SIZE" >> $GITHUB_OUTPUT
+          echo "name=SmartStorageAI-TwoTier-$(date +%Y%m%d-%H%M%S).apk" >> $GITHUB_OUTPUT
+
+      - name: Rename APK
+        run: |
+          cp ${{ steps.apk.outputs.path }} ${{ steps.apk.outputs.name }}
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartStorageAI-TwoTier-APK
+          path: ${{ steps.apk.outputs.name }}
+          retention-days: 30
+
+      - name: Create Release
+        id: create_release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: two-tier-${{ github.run_number }}
+          release_name: Smart Storage AI - Two-Tier Architecture (Build ${{ github.run_number }})
+          body: |
+            ## 📦 Two-Tier Architecture APK
+
+            **APK Size:** ${{ steps.apk.outputs.size }}
+            **Expected:** ~15-20 MB (down from 94 MB!)
+
+            ### ✨ What's New
+            - ✅ Small base APK (no embedded AI models)
+            - ✅ Auto-download SmolLM2 on first launch
+            - ✅ Progress tracking with percentage
+            - ✅ Offline support after initial download
+            - ✅ User can skip AI setup
+
+            ### 🚀 How to Install
+            1. Download the APK below
+            2. Install on Android device
+            3. Open app → Welcome screen appears
+            4. Click "Start Setup" to download SmolLM2 (50 MB)
+            5. Wait for download (~45-90 sec on WiFi)
+            6. Enjoy AI-powered file organization!
+
+            ### 📊 First Launch Flow
+            ```
+            Welcome Screen → Start Setup → Download (50MB) → All Set! → Main App
+            ```
+
+            ### 🌐 Model URLs Configured
+            - SmolLM2: HuggingFace (50 MB ONNX)
+            - CLIP Vision: HuggingFace (84 MB ONNX)
+            - Whisper Tiny: Cloudflare R2 (75 MB ONNX)
+            - Tesseract OCR: Cloudflare R2 (30 MB WASM)
+
+            ### 🐛 Troubleshooting
+            - **Setup screen doesn't show?** Clear app data and reinstall
+            - **Download fails?** Check internet connection, works on WiFi/4G
+            - **APK won't install?** Enable "Install from Unknown Sources"
+
+            ### 📚 Documentation
+            - [Testing Guide](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/TESTING_GUIDE.md)
+            - [Implementation Details](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/IMPLEMENTATION_COMPLETE.md)
+
+            **Branch:** `${{ github.ref_name }}`
+            **Commit:** `${{ github.sha }}`
+            **Build Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          draft: false
+          prerelease: true
+
+      - name: Upload APK to Release
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: ${{ steps.apk.outputs.name }}
+          asset_name: ${{ steps.apk.outputs.name }}
+          asset_content_type: application/vnd.android.package-archive
+
+      - name: Build Summary
+        run: |
+          echo "## ✅ Build Complete!" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**APK Size:** ${{ steps.apk.outputs.size }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Expected:** ~15-20 MB" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 📥 Download" >> $GITHUB_STEP_SUMMARY
+          echo "- Go to the **Releases** page" >> $GITHUB_STEP_SUMMARY
+          echo "- Download the APK file" >> $GITHUB_STEP_SUMMARY
+          echo "- Install on your Android device" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 🎯 Next Steps" >> $GITHUB_STEP_SUMMARY
+          echo "1. Install APK on Android device" >> $GITHUB_STEP_SUMMARY
+          echo "2. Open app (welcome screen should appear)" >> $GITHUB_STEP_SUMMARY
+          echo "3. Click 'Start Setup'" >> $GITHUB_STEP_SUMMARY
+          echo "4. Wait for SmolLM2 download (~50 MB)" >> $GITHUB_STEP_SUMMARY
+          echo "5. Test AI features!" >> $GITHUB_STEP_SUMMARY
