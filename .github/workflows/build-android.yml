@@ -6,6 +6,9 @@ on:
       - claude/plan-two-tier-architecture-CfrDJ
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,24 +38,54 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      - name: Remove models from dist (ensure clean build)
+        run: |
+          rm -rf dist/models dist/assets/models
+          find dist -name "*.gguf" -o -name "*.bin" | xargs rm -f || true
+          echo "✓ Cleaned dist directory"
+          ls -lh dist/ || true
+
       - name: Sync Capacitor
         run: npx cap sync android
+
+      - name: Verify no models in Android assets
+        run: |
+          echo "Checking for embedded models in Android assets..."
+          if find android/app/src/main/assets -name "*.gguf" -o -name "*.bin" 2>/dev/null | grep -q .; then
+            echo "❌ ERROR: Models found in Android assets!"
+            find android/app/src/main/assets -name "*.gguf" -o -name "*.bin"
+            exit 1
+          fi
+          echo "✓ No models in Android assets"
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
       - name: Build Android APK
         working-directory: ./android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --no-daemon
 
-      - name: Get APK path
+      - name: Get APK info
         id: apk
         run: |
           APK_PATH=$(find android/app/build/outputs/apk/debug -name "*.apk" | head -1)
-          APK_SIZE=$(ls -lh "$APK_PATH" | awk '{print $5}')
+          APK_SIZE_BYTES=$(stat -c%s "$APK_PATH")
+          APK_SIZE_MB=$((APK_SIZE_BYTES / 1024 / 1024))
+          APK_SIZE_HUMAN=$(ls -lh "$APK_PATH" | awk '{print $5}')
+
           echo "path=$APK_PATH" >> $GITHUB_OUTPUT
-          echo "size=$APK_SIZE" >> $GITHUB_OUTPUT
+          echo "size=$APK_SIZE_HUMAN" >> $GITHUB_OUTPUT
+          echo "size_mb=$APK_SIZE_MB" >> $GITHUB_OUTPUT
           echo "name=SmartStorageAI-TwoTier-$(date +%Y%m%d-%H%M%S).apk" >> $GITHUB_OUTPUT
+
+          echo "📦 APK Size: $APK_SIZE_MB MB"
+
+          if [ $APK_SIZE_MB -gt 30 ]; then
+            echo "⚠️ WARNING: APK is larger than expected ($APK_SIZE_MB MB > 30 MB)"
+            echo "Expected: ~15-20 MB"
+          else
+            echo "✅ APK size looks good!"
+          fi
 
       - name: Rename APK
         run: |
@@ -66,85 +99,63 @@ jobs:
           retention-days: 30
 
       - name: Create Release
-        id: create_release
-        uses: actions/create-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: softprops/action-gh-release@v1
         with:
-          tag_name: two-tier-${{ github.run_number }}
-          release_name: Smart Storage AI - Two-Tier Architecture (Build ${{ github.run_number }})
+          tag_name: two-tier-v${{ github.run_number }}
+          name: Smart Storage AI - Two-Tier (Build ${{ github.run_number }})
           body: |
             ## 📦 Two-Tier Architecture APK
 
-            **APK Size:** ${{ steps.apk.outputs.size }}
-            **Expected:** ~15-20 MB (down from 94 MB!)
+            **APK Size:** ${{ steps.apk.outputs.size }} (${{ steps.apk.outputs.size_mb }} MB)
+            **Expected:** 15-20 MB (without embedded models)
 
-            ### ✨ What's New
+            ### ✨ Features
             - ✅ Small base APK (no embedded AI models)
-            - ✅ Auto-download SmolLM2 on first launch
-            - ✅ Progress tracking with percentage
+            - ✅ Auto-download SmolLM2 on first launch (50 MB)
+            - ✅ Progress tracking with real-time percentage
             - ✅ Offline support after initial download
             - ✅ User can skip AI setup
 
-            ### 🚀 How to Install
+            ### 📥 Installation
             1. Download the APK below
-            2. Install on Android device
-            3. Open app → Welcome screen appears
-            4. Click "Start Setup" to download SmolLM2 (50 MB)
-            5. Wait for download (~45-90 sec on WiFi)
-            6. Enjoy AI-powered file organization!
+            2. Transfer to Android device
+            3. Install (enable "Unknown Sources" if prompted)
+            4. Open app → Welcome screen appears
+            5. Click "Start Setup" → Downloads AI model
+            6. Wait ~60 seconds on WiFi
+            7. Enjoy AI-powered organization!
 
-            ### 📊 First Launch Flow
-            ```
-            Welcome Screen → Start Setup → Download (50MB) → All Set! → Main App
-            ```
-
-            ### 🌐 Model URLs Configured
-            - SmolLM2: HuggingFace (50 MB ONNX)
-            - CLIP Vision: HuggingFace (84 MB ONNX)
-            - Whisper Tiny: Cloudflare R2 (75 MB ONNX)
-            - Tesseract OCR: Cloudflare R2 (30 MB WASM)
+            ### 🌐 Configured Models
+            - **SmolLM2**: HuggingFace (50 MB ONNX)
+            - **CLIP Vision**: HuggingFace (84 MB ONNX)
+            - **Whisper Tiny**: Cloudflare R2 (75 MB ONNX)
+            - **Tesseract OCR**: Cloudflare R2 (30 MB WASM)
 
             ### 🐛 Troubleshooting
-            - **Setup screen doesn't show?** Clear app data and reinstall
-            - **Download fails?** Check internet connection, works on WiFi/4G
-            - **APK won't install?** Enable "Install from Unknown Sources"
+            - **"App not installed"**: Uninstall old version first
+            - **Setup doesn't show**: Clear app data
+            - **Download fails**: Check internet connection
 
-            ### 📚 Documentation
-            - [Testing Guide](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/TESTING_GUIDE.md)
-            - [Implementation Details](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/IMPLEMENTATION_COMPLETE.md)
-
+            **Build:** `${{ github.sha }}`
             **Branch:** `${{ github.ref_name }}`
-            **Commit:** `${{ github.sha }}`
-            **Build Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          files: ${{ steps.apk.outputs.name }}
           draft: false
           prerelease: true
-
-      - name: Upload APK to Release
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ${{ steps.apk.outputs.name }}
-          asset_name: ${{ steps.apk.outputs.name }}
-          asset_content_type: application/vnd.android.package-archive
 
       - name: Build Summary
         run: |
           echo "## ✅ Build Complete!" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**APK Size:** ${{ steps.apk.outputs.size }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Expected:** ~15-20 MB" >> $GITHUB_STEP_SUMMARY
+          echo "**APK Size:** ${{ steps.apk.outputs.size }} (${{ steps.apk.outputs.size_mb }} MB)" >> $GITHUB_STEP_SUMMARY
+          echo "**Expected:** 15-20 MB" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          if [ ${{ steps.apk.outputs.size_mb }} -gt 30 ]; then
+            echo "⚠️ **Warning:** APK larger than expected" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "✅ APK size is good!" >> $GITHUB_STEP_SUMMARY
+          fi
+
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "### 📥 Download" >> $GITHUB_STEP_SUMMARY
-          echo "- Go to the **Releases** page" >> $GITHUB_STEP_SUMMARY
-          echo "- Download the APK file" >> $GITHUB_STEP_SUMMARY
-          echo "- Install on your Android device" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### 🎯 Next Steps" >> $GITHUB_STEP_SUMMARY
-          echo "1. Install APK on Android device" >> $GITHUB_STEP_SUMMARY
-          echo "2. Open app (welcome screen should appear)" >> $GITHUB_STEP_SUMMARY
-          echo "3. Click 'Start Setup'" >> $GITHUB_STEP_SUMMARY
-          echo "4. Wait for SmolLM2 download (~50 MB)" >> $GITHUB_STEP_SUMMARY
-          echo "5. Test AI features!" >> $GITHUB_STEP_SUMMARY
+          echo "Go to [Releases](https://github.com/${{ github.repository }}/releases) to download the APK" >> $GITHUB_STEP_SUMMARY
