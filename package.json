@@ -12,11 +12,14 @@
     "tauri:build": "tauri build",
     "android:sync": "npx cap sync android",
     "android:open": "npx cap open android",
-    "android:build": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
-    "android:release": "npm run build && npx cap sync android && cd android && ./gradlew assembleRelease",
+    "android:build": "node scripts/prepare-mobile-build.js && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
+    "android:release": "node scripts/prepare-mobile-build.js && npm run build && npx cap sync android && cd android && ./gradlew assembleRelease",
     "icons:generate": "node generate-icons.mjs && node generate-android-icons.mjs",
     "lint": "eslint src --ext .ts,.tsx",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "models:checksums": "node scripts/generate-checksums.js",
+    "models:manifest": "node scripts/generate-manifest.js",
+    "models:upload": "bash scripts/upload-to-r2.sh"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.4",
