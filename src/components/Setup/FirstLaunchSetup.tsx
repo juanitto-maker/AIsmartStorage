@@ -1,8 +1,7 @@
-import { createSignal, onMount, Show } from 'solid-js';
+import { Component, createSignal, onMount, Show } from 'solid-js';
 import { downloadModel, type DownloadProgress } from '../../lib/modelDownloader';
 import { detectCapabilities } from '../../lib/systemCapabilities';
-import { formatBytes } from '../../lib/systemCapabilities';
-import { getModel } from '../../lib/modelRegistry';
+import { getModel, formatBytes } from '../../lib/modelRegistry';
 
 /**
  * First Launch Setup Screen
@@ -11,7 +10,7 @@ import { getModel } from '../../lib/modelRegistry';
  * Shows progress and allows user to skip (use app without AI).
  */
 
-export function FirstLaunchSetup(props: { onComplete: () => void }) {
+export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) => {
   const [step, setStep] = createSignal<'welcome' | 'downloading' | 'complete'>('welcome');
   const [progress, setProgress] = createSignal<DownloadProgress | null>(null);
   const [error, setError] = createSignal<string | null>(null);
@@ -251,4 +250,4 @@ export function FirstLaunchSetup(props: { onComplete: () => void }) {
       </div>
     </div>
   );
-}
+};

@@ -13,11 +13,17 @@ interface ChatMessageProps {
 
 export const ChatMessage: Component<ChatMessageProps> = (props) => {
   const isUser = () => props.message.role === 'user';
-  const isAssistant = () => props.message.role === 'assistant';
 
-  // Simple markdown-like rendering for messages
+  // Simple markdown-like rendering for messages (with HTML entity escaping for safety)
   const formattedContent = createMemo(() => {
     let content = props.message.content;
+
+    // Escape HTML entities first to prevent XSS
+    content = content
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
 
     // Convert **bold** to <strong>
     content = content.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');

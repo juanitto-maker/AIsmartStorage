@@ -2,7 +2,7 @@
 // FileTree Component - File browser panel
 // ============================================================================
 
-import { Component, Show, For, createEffect } from 'solid-js';
+import { Component, Show, For } from 'solid-js';
 import { fileStore } from '../../stores';
 import { formatFileSize } from '../../utils/fileTypes';
 import { FileTreeItem } from './FileTreeItem';
@@ -146,7 +146,7 @@ export const FileTree: Component = () => {
           </div>
           <div>
             <div class="text-lg font-semibold text-accent-success">
-              {stats().byType.document + stats().byType.pdf || 0}
+              {(stats().byType.document || 0) + (stats().byType.pdf || 0)}
             </div>
             <div class="text-xs text-dark-500">Documents</div>
           </div>

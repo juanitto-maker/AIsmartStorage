@@ -67,7 +67,11 @@ const App: Component = () => {
       when={!showSetup()}
       fallback={<FirstLaunchSetup onComplete={handleSetupComplete} />}
     >
-      <Show when={isReady()} fallback={<div class="loading">Loading...</div>}>
+      <Show when={isReady()} fallback={
+        <div class="flex items-center justify-center h-screen bg-dark-900 text-dark-300 text-sm">
+          Loading...
+        </div>
+      }>
         <MainLayout />
       </Show>
     </Show>

@@ -2,7 +2,7 @@
 // Icon Components - SVG icons for the app
 // ============================================================================
 
-import { Component, JSX } from 'solid-js';
+import { Component } from 'solid-js';
 
 interface IconProps {
   size?: number;

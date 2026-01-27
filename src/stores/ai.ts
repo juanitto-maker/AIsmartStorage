@@ -12,17 +12,26 @@ import { isModelInstalled } from '../lib/modelDownloader';
 // Model configuration
 const MODEL_ID = 'smollm2-135m';
 const MODEL_INFO = getModel(MODEL_ID)!;
-const MODEL_STORAGE_KEY = 'smartstorage_ai_model';
+const MODEL_URL = MODEL_INFO.url;
+const MODEL_SIZE_MB = Math.round(MODEL_INFO.size / (1024 * 1024));
+const MODEL_STORAGE_KEY = 'smart-storage-models-v1';
 const MODEL_DOWNLOADED_KEY = 'smartstorage_model_downloaded';
+
+// Embedded model paths for APK assets (Android)
+const EMBEDDED_MODEL_PATHS = [
+  '/assets/models/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+  '/models/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+  'models/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+  './models/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+];
+
+// Mutable state for embedded model tracking
+let embeddedModelAvailable = false;
+let workingModelPath = '';
 
 // Check if running in Tauri environment
 const isTauri = () => {
   return typeof window !== 'undefined' && '__TAURI__' in window;
-};
-
-// Check if running in Capacitor (Android/iOS)
-const isCapacitor = () => {
-  return typeof window !== 'undefined' && 'Capacitor' in window;
 };
 
 // Dynamic import for Tauri APIs
@@ -88,7 +97,7 @@ const statusBadgeClass = () => {
     case 'loading':
       return 'bg-accent-warning/20 text-accent-warning';
     case 'error':
-      return 'bg-accent-error/20 text-accent-error';
+      return 'bg-accent-danger/20 text-accent-danger';
     default:
       return 'bg-dark-600/20 text-dark-400';
   }
@@ -145,7 +154,7 @@ async function getModelFromCache(): Promise<string | null> {
 
     // Get from Cache API
     if ('caches' in window) {
-      const cache = await caches.open('ai-models');
+      const cache = await caches.open(MODEL_STORAGE_KEY);
       const response = await cache.match(modelUrl);
       if (response) {
         return URL.createObjectURL(await response.blob());
@@ -154,8 +163,25 @@ async function getModelFromCache(): Promise<string | null> {
     return null;
   } catch (e) {
     console.warn('Error getting model from cache:', e);
-    return false;
+    return null;
   }
+}
+
+// Check if embedded model exists in APK assets
+async function checkEmbeddedModel(): Promise<boolean> {
+  for (const path of EMBEDDED_MODEL_PATHS) {
+    try {
+      const response = await fetch(path, { method: 'HEAD' });
+      if (response.ok) {
+        workingModelPath = path;
+        embeddedModelAvailable = true;
+        return true;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return false;
 }
 
 // Initialize AI and check model status

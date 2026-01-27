@@ -159,8 +159,8 @@ export const ChatPanel: Component = () => {
             </Show>
 
             <Show when={aiStore.hasError()}>
-              <div class="mb-4 p-3 bg-accent-error/10 border border-accent-error/30 rounded-lg">
-                <p class="text-sm text-accent-error">
+              <div class="mb-4 p-3 bg-accent-danger/10 border border-accent-danger/30 rounded-lg">
+                <p class="text-sm text-accent-danger">
                   {aiStore.status().message || 'Download failed. Please try again.'}
                 </p>
               </div>
