@@ -42,6 +42,9 @@ export async function requestStoragePermissions(): Promise<boolean> {
 
 /**
  * Scan a directory and return file tree
+ * Uses entry metadata from readdir() directly instead of stat() per file,
+ * because Filesystem.stat() is unreliable on many Android devices and can
+ * misidentify files as directories or throw errors.
  */
 export async function scanDirectory(
   path: string = '',
@@ -49,7 +52,7 @@ export async function scanDirectory(
   onProgress?: (current: number, total: number) => void
 ): Promise<FileNode[]> {
   try {
-    // Read directory contents
+    // Capacitor readdir() returns FileInfo[] with name, type, size, mtime, ctime, uri
     const result = await Filesystem.readdir({
       path,
       directory,
@@ -65,56 +68,50 @@ export async function scanDirectory(
       const fullPath = path ? `${path}/${entry.name}` : entry.name;
 
       try {
-        // Get file stats
-        const stat = await Filesystem.stat({
-          path: fullPath,
-          directory,
-        });
+        // Use entry metadata directly from readdir() (reliable on Android)
+        const isDirectory = entry.type === 'directory';
 
-        const isDirectory = stat.type === 'directory';
-        const modifiedAt = new Date(stat.mtime || Date.now());
-        const createdAt = new Date(stat.ctime || stat.mtime || Date.now());
+        // Capacitor 7.x FileInfo has size/mtime/ctime but TypeScript types may lag
+        const entryAny = entry as any;
+        const entrySize = entryAny.size || 0;
+        const entryMtime = entryAny.mtime || Date.now();
+        const entryCtime = entryAny.ctime || entryMtime;
 
         const fileNode: FileNode = {
           id: generateId(),
           name: entry.name,
           path: fullPath,
           type: isDirectory ? 'folder' : 'file',
-          size: stat.size || 0,
-          modifiedAt,
-          createdAt,
+          size: entrySize,
+          modifiedAt: new Date(entryMtime),
+          createdAt: new Date(entryCtime),
           isExpanded: false,
         };
 
-        // Add file type for files
         if (!isDirectory) {
+          // File: detect type from extension
           fileNode.fileType = getFileType(entry.name);
           fileNode.extension = entry.name.includes('.')
             ? entry.name.split('.').pop()
             : undefined;
-          console.log(`[FileScanner] Found file: ${fullPath} (${stat.size} bytes)`);
         } else {
-          // Recursively scan subdirectories (increased depth limit)
+          // Folder: recurse (with depth limit)
           const depth = path.split('/').filter(Boolean).length;
-          if (depth < 5) { // Increased from 3 to 5 levels
+          if (depth < 5) {
             try {
               fileNode.children = await scanDirectory(fullPath, directory);
-              console.log(`[FileScanner] Scanned folder: ${fullPath} (${fileNode.children.length} items)`);
             } catch (err) {
-              // Permission denied or other error - skip subdirectory
               console.warn(`Cannot scan subdirectory: ${fullPath}`, err);
               fileNode.children = [];
             }
           } else {
-            console.warn(`[FileScanner] Depth limit reached for: ${fullPath}`);
             fileNode.children = [];
           }
         }
 
         files.push(fileNode);
       } catch (err) {
-        // Skip files we can't access
-        console.warn(`Cannot access file: ${fullPath}`, err);
+        console.warn(`Cannot process entry: ${fullPath}`, err);
       }
     }
 
