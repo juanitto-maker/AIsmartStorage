@@ -40,11 +40,92 @@ export async function requestStoragePermissions(): Promise<boolean> {
   }
 }
 
+// Known file extensions - comprehensive list for Android devices
+// If a name ends with one of these, it's a file regardless of what the API says
+const KNOWN_FILE_EXTENSIONS = new Set([
+  // Documents
+  'pdf', 'doc', 'docx', 'txt', 'rtf', 'odt', 'xls', 'xlsx', 'csv', 'ppt', 'pptx',
+  'pages', 'numbers', 'key', 'epub', 'mobi', 'azw', 'azw3', 'djvu', 'fb2',
+  // Images
+  'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'ico', 'heic', 'heif',
+  'tiff', 'tif', 'raw', 'cr2', 'nef', 'arw', 'dng', 'psd', 'ai', 'avif', 'jfif',
+  // Video
+  'mp4', 'avi', 'mkv', 'mov', 'wmv', 'flv', 'webm', '3gp', 'm4v', 'mpg', 'mpeg',
+  'ts', 'vob', 'ogv', 'rm', 'rmvb', 'asf',
+  // Audio
+  'mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'opus', 'mid', 'midi',
+  'amr', 'ape', 'aiff', 'ac3', 'dts',
+  // Archives
+  'zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'lz', 'zst', 'cab', 'iso', 'dmg',
+  // Code & Config
+  'js', 'jsx', 'ts', 'tsx', 'py', 'java', 'kt', 'c', 'cpp', 'h', 'hpp', 'cs',
+  'rb', 'go', 'rs', 'swift', 'php', 'pl', 'sh', 'bash', 'bat', 'cmd', 'ps1',
+  'html', 'htm', 'css', 'scss', 'less', 'json', 'xml', 'yaml', 'yml', 'toml',
+  'ini', 'cfg', 'conf', 'properties', 'env', 'lock', 'gradle', 'pro',
+  // Database
+  'db', 'sqlite', 'sqlite3', 'sql', 'mdb',
+  // Fonts
+  'ttf', 'otf', 'woff', 'woff2', 'eot',
+  // Android specific
+  'apk', 'aab', 'dex', 'jar',
+  // Binary & Data
+  'bin', 'dat', 'bak', 'tmp', 'log', 'gguf', 'onnx', 'wasm', 'so',
+  // Misc
+  'md', 'markdown', 'rst', 'tex', 'bib', 'srt', 'ass', 'vtt', 'ics', 'vcf',
+  'torrent', 'nfo', 'cue',
+]);
+
 /**
- * Scan a directory and return file tree
- * Uses entry metadata from readdir() directly instead of stat() per file,
- * because Filesystem.stat() is unreliable on many Android devices and can
- * misidentify files as directories or throw errors.
+ * Check if a filename has a known file extension.
+ * Used to reliably detect files on Android where readdir() type is unreliable.
+ */
+function hasKnownFileExtension(name: string): boolean {
+  const lastDot = name.lastIndexOf('.');
+  if (lastDot <= 0) return false; // No dot, or starts with dot (hidden dir like .thumbnails)
+  const ext = name.substring(lastDot + 1).toLowerCase();
+  return KNOWN_FILE_EXTENSIONS.has(ext);
+}
+
+/**
+ * Determine if an entry is a directory using multi-signal detection.
+ *
+ * Android's Capacitor readdir() sometimes returns type='directory' for ALL entries
+ * (files and folders alike). We use three signals to correctly classify:
+ *  1. Known file extension → definitely a file
+ *  2. API type === 'file' → trust it (file)
+ *  3. No extension + type 'directory' → verify with readdir() probe
+ */
+async function isEntryDirectory(
+  entryName: string,
+  entryType: string,
+  fullPath: string,
+  directory: Directory,
+): Promise<boolean> {
+  // Signal 1: Known file extension = definitely a file
+  if (hasKnownFileExtension(entryName)) {
+    return false;
+  }
+
+  // Signal 2: Trust the API when it explicitly says 'file'
+  if (entryType === 'file') {
+    return false;
+  }
+
+  // Signal 3: No known extension and API says 'directory' - verify with readdir probe
+  // If readdir succeeds, it's a directory. If it throws, it's a file without extension.
+  try {
+    await Filesystem.readdir({ path: fullPath, directory });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Scan a directory and return file tree.
+ *
+ * Uses multi-signal detection (extension check + API type + readdir probe)
+ * because Capacitor's readdir() on Android can misreport all entries as directories.
  */
 export async function scanDirectory(
   path: string = '',
@@ -52,7 +133,6 @@ export async function scanDirectory(
   onProgress?: (current: number, total: number) => void
 ): Promise<FileNode[]> {
   try {
-    // Capacitor readdir() returns FileInfo[] with name, type, size, mtime, ctime, uri
     const result = await Filesystem.readdir({
       path,
       directory,
@@ -68,23 +148,22 @@ export async function scanDirectory(
       const fullPath = path ? `${path}/${entry.name}` : entry.name;
 
       try {
-        // Use entry metadata directly from readdir() (reliable on Android)
-        const isDirectory = entry.type === 'directory';
-
-        // Capacitor 7.x FileInfo has size/mtime/ctime but TypeScript types may lag
-        const entryAny = entry as any;
-        const entrySize = entryAny.size || 0;
-        const entryMtime = entryAny.mtime || Date.now();
-        const entryCtime = entryAny.ctime || entryMtime;
+        // Multi-signal directory detection (handles Android readdir bug)
+        const isDirectory = await isEntryDirectory(
+          entry.name,
+          entry.type,
+          fullPath,
+          directory,
+        );
 
         const fileNode: FileNode = {
           id: generateId(),
           name: entry.name,
           path: fullPath,
           type: isDirectory ? 'folder' : 'file',
-          size: entrySize,
-          modifiedAt: new Date(entryMtime),
-          createdAt: new Date(entryCtime),
+          size: entry.size || 0,
+          modifiedAt: new Date(entry.mtime || Date.now()),
+          createdAt: new Date(entry.ctime || entry.mtime || Date.now()),
           isExpanded: false,
         };
 
@@ -144,7 +223,6 @@ export async function scanCommonDirectories(
   ];
 
   const allFiles: FileNode[] = [];
-  let totalProcessed = 0;
 
   for (let i = 0; i < directories.length; i++) {
     const dir = directories[i];
@@ -158,21 +236,21 @@ export async function scanCommonDirectories(
 
       // Count actual files recursively
       const countFiles = (nodes: FileNode[]): { files: number; folders: number } => {
-        let files = 0;
-        let folders = 0;
+        let f = 0;
+        let d = 0;
         for (const node of nodes) {
           if (node.type === 'folder') {
-            folders++;
+            d++;
             if (node.children) {
               const childCounts = countFiles(node.children);
-              files += childCounts.files;
-              folders += childCounts.folders;
+              f += childCounts.files;
+              d += childCounts.folders;
             }
           } else {
-            files++;
+            f++;
           }
         }
-        return { files, folders };
+        return { files: f, folders: d };
       };
 
       const counts = countFiles(files);
@@ -232,7 +310,6 @@ export async function getStorageInfo(): Promise<{
     if (isNativePlatform()) {
       // Note: Capacitor Filesystem doesn't have a built-in method for storage info
       // We'll return estimated values for now
-      // TODO: Add native plugin for accurate storage info
       return {
         available: 0,
         total: 0,
