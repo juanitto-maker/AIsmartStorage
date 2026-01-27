@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - claude/plan-two-tier-architecture-CfrDJ
+      - claude/comprehensive-app-audit-bKdmL
   workflow_dispatch:
 
 permissions:
@@ -41,8 +42,8 @@ jobs:
       - name: Remove models from dist (ensure clean build)
         run: |
           rm -rf dist/models dist/assets/models
-          find dist -name "*.gguf" -o -name "*.bin" | xargs rm -f || true
-          echo "✓ Cleaned dist directory"
+          find dist \( -name "*.gguf" -o -name "*.bin" -o -name "*.onnx" \) -exec rm -f {} + || true
+          echo "Cleaned dist directory"
           ls -lh dist/ || true
 
       - name: Sync Capacitor
@@ -51,12 +52,12 @@ jobs:
       - name: Verify no models in Android assets
         run: |
           echo "Checking for embedded models in Android assets..."
-          if find android/app/src/main/assets -name "*.gguf" -o -name "*.bin" 2>/dev/null | grep -q .; then
-            echo "❌ ERROR: Models found in Android assets!"
-            find android/app/src/main/assets -name "*.gguf" -o -name "*.bin"
+          if find android/app/src/main/assets \( -name "*.gguf" -o -name "*.bin" -o -name "*.onnx" \) 2>/dev/null | grep -q .; then
+            echo "ERROR: Models found in Android assets!"
+            find android/app/src/main/assets \( -name "*.gguf" -o -name "*.bin" -o -name "*.onnx" \)
             exit 1
           fi
-          echo "✓ No models in Android assets"
+          echo "No models in Android assets - clean build"
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
@@ -76,15 +77,14 @@ jobs:
           echo "path=$APK_PATH" >> $GITHUB_OUTPUT
           echo "size=$APK_SIZE_HUMAN" >> $GITHUB_OUTPUT
           echo "size_mb=$APK_SIZE_MB" >> $GITHUB_OUTPUT
-          echo "name=SmartStorageAI-TwoTier-$(date +%Y%m%d-%H%M%S).apk" >> $GITHUB_OUTPUT
+          echo "name=SmartStorageAI-$(date +%Y%m%d-%H%M%S).apk" >> $GITHUB_OUTPUT
 
-          echo "📦 APK Size: $APK_SIZE_MB MB"
+          echo "APK Size: $APK_SIZE_MB MB"
 
           if [ $APK_SIZE_MB -gt 30 ]; then
-            echo "⚠️ WARNING: APK is larger than expected ($APK_SIZE_MB MB > 30 MB)"
-            echo "Expected: ~15-20 MB"
+            echo "WARNING: APK is larger than expected ($APK_SIZE_MB MB > 30 MB)"
           else
-            echo "✅ APK size looks good!"
+            echo "APK size looks good"
           fi
 
       - name: Rename APK
@@ -107,47 +107,42 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SmartStorageAI-TwoTier-APK
+          name: SmartStorageAI-APK
           path: ${{ steps.apk.outputs.name }}
           retention-days: 30
 
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: two-tier-v${{ github.run_number }}
-          name: Smart Storage AI - Two-Tier (Build ${{ github.run_number }})
+          tag_name: audit-v${{ github.run_number }}
+          name: Smart Storage AI (Build ${{ github.run_number }})
           body: |
-            ## 📦 Two-Tier Architecture APK
+            ## Smart Storage AI APK
 
             **APK Size:** ${{ steps.apk.outputs.size }} (${{ steps.apk.outputs.size_mb }} MB)
-            **Expected:** 15-20 MB (without embedded models)
+            **Expected:** 15-20 MB (without embedded AI models)
 
-            ### ✨ Features
-            - ✅ Small base APK (no embedded AI models)
-            - ✅ Auto-download SmolLM2 on first launch (50 MB)
-            - ✅ Progress tracking with real-time percentage
-            - ✅ Offline support after initial download
-            - ✅ User can skip AI setup
+            ### What's New
+            - Critical bug fixes (undefined AI variables, cache key mismatch, operator precedence)
+            - Security fix (XSS prevention in chat messages)
+            - Performance fix (Rust model reuse instead of reload per call)
+            - UX improvements (proper error UI, double-click confirm, ARIA labels)
+            - File type map sync between TypeScript and Rust backends
+            - History undo now properly restores file state
 
-            ### 📥 Installation
+            ### Architecture
+            - Lean APK with no embedded models
+            - SmolLM2-135M (~92 MB GGUF Q4_K_M) downloads on first launch
+            - 100% local AI inference via wllama WebAssembly
+            - Optional modules (CLIP Vision, Whisper, Tesseract) available later
+
+            ### Installation
             1. Download the APK below
             2. Transfer to Android device
             3. Install (enable "Unknown Sources" if prompted)
-            4. Open app → Welcome screen appears
-            5. Click "Start Setup" → Downloads AI model
-            6. Wait ~60 seconds on WiFi
-            7. Enjoy AI-powered organization!
-
-            ### 🌐 Configured Models
-            - **SmolLM2**: HuggingFace (50 MB ONNX)
-            - **CLIP Vision**: HuggingFace (84 MB ONNX)
-            - **Whisper Tiny**: Cloudflare R2 (75 MB ONNX)
-            - **Tesseract OCR**: Cloudflare R2 (30 MB WASM)
-
-            ### 🐛 Troubleshooting
-            - **"App not installed"**: Uninstall old version first
-            - **Setup doesn't show**: Clear app data
-            - **Download fails**: Check internet connection
+            4. Open app - Welcome screen appears
+            5. Click "Start Setup" to download AI model (~92 MB)
+            6. Wait ~60s on WiFi, or skip to use without AI
 
             **Build:** `${{ github.sha }}`
             **Branch:** `${{ github.ref_name }}`
@@ -157,18 +152,18 @@ jobs:
 
       - name: Build Summary
         run: |
-          echo "## ✅ Build Complete!" >> $GITHUB_STEP_SUMMARY
+          echo "## Build Complete" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**APK Size:** ${{ steps.apk.outputs.size }} (${{ steps.apk.outputs.size_mb }} MB)" >> $GITHUB_STEP_SUMMARY
           echo "**Expected:** 15-20 MB" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
           if [ ${{ steps.apk.outputs.size_mb }} -gt 30 ]; then
-            echo "⚠️ **Warning:** APK larger than expected" >> $GITHUB_STEP_SUMMARY
+            echo "Warning: APK larger than expected" >> $GITHUB_STEP_SUMMARY
           else
-            echo "✅ APK size is good!" >> $GITHUB_STEP_SUMMARY
+            echo "APK size is good" >> $GITHUB_STEP_SUMMARY
           fi
 
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### 📥 Download" >> $GITHUB_STEP_SUMMARY
+          echo "### Download" >> $GITHUB_STEP_SUMMARY
           echo "Go to [Releases](https://github.com/${{ github.repository }}/releases) to download the APK" >> $GITHUB_STEP_SUMMARY
