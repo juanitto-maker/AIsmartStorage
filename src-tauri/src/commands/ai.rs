@@ -276,17 +276,13 @@ pub async fn load_model(app: AppHandle) -> Result<(), String> {
 /// Generate AI response
 #[tauri::command]
 pub async fn generate_response(prompt: String) -> Result<String, String> {
-    // Check if model is ready
-    let state = AI_STATE.read();
-
-    if state.model.is_none() {
-        return Err("Model not loaded".to_string());
+    // Verify model is loaded before proceeding
+    {
+        let state = AI_STATE.read();
+        if state.model.is_none() {
+            return Err("Model not loaded".to_string());
+        }
     }
-
-    // Clone what we need for the blocking task
-    let model_path = state.model_path.clone()
-        .ok_or("Model path not set")?;
-    drop(state);
 
     // Format prompt for SmolLM2-Instruct
     let formatted_prompt = format!(
@@ -294,17 +290,18 @@ pub async fn generate_response(prompt: String) -> Result<String, String> {
         prompt
     );
 
-    // Run inference in blocking task
+    // Run inference in a blocking task, accessing the loaded model from global state
     let result = tokio::task::spawn_blocking(move || {
-        // Re-initialize for this thread (llama-cpp-2 models aren't thread-safe to share)
+        // Access the already-loaded model from global state
+        let state = AI_STATE.read();
+        let model = state.model.as_ref()
+            .ok_or_else(|| "Model not loaded".to_string())?;
+
+        // Initialize backend for this context
         let backend = llama_cpp_2::llama_backend::LlamaBackend::init()
             .map_err(|e| format!("Backend init error: {}", e))?;
 
-        let model_params = llama_cpp_2::model::params::LlamaModelParams::default();
-        let model = llama_cpp_2::LlamaModel::load_from_file(&backend, &model_path, &model_params)
-            .map_err(|e| format!("Model load error: {}", e))?;
-
-        // Create context
+        // Create context from the already-loaded model
         let ctx_params = llama_cpp_2::context::params::LlamaContextParams::default()
             .with_n_ctx(std::num::NonZeroU32::new(512));
 

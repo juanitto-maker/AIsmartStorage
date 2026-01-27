@@ -3,7 +3,7 @@
 // ============================================================================
 
 import { Component } from 'solid-js';
-import { SparklesIcon, SettingsIcon, HardDriveIcon } from '../Common/Icons';
+import { SparklesIcon, SettingsIcon } from '../Common/Icons';
 
 export const Header: Component = () => {
   return (
@@ -36,6 +36,7 @@ export const Header: Component = () => {
         <button
           class="p-2 rounded-lg hover:bg-dark-800 text-dark-400 hover:text-dark-200 transition-colors"
           title="Settings"
+          aria-label="Settings"
         >
           <SettingsIcon size={20} />
         </button>

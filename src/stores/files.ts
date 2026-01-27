@@ -5,7 +5,6 @@
 import { createSignal, createMemo } from 'solid-js';
 import type { FileNode, FileStats } from '../types';
 import { generateDemoFiles, getFileStats, findFileByPath } from '../utils/demoData';
-import { sortFiles } from '../utils/fileTypes';
 import { isNativePlatform, scanCommonDirectories } from '../utils/fileScanner';
 
 // Initialize with empty array - will be populated after permission check

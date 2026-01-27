@@ -3,7 +3,7 @@
 // ============================================================================
 
 import { createSignal, createMemo } from 'solid-js';
-import type { HistoryBatch, HistoryEntry, MoveOperation } from '../types';
+import type { HistoryBatch, HistoryEntry, MoveOperation, FileNode } from '../types';
 import { generateId } from '../utils/helpers';
 import { database, initDatabase } from '../utils/db';
 
@@ -11,6 +11,9 @@ import { database, initDatabase } from '../utils/db';
 const [history, setHistory] = createSignal<HistoryBatch[]>([]);
 const [isLoading, setIsLoading] = createSignal(false);
 const [isDbInitialized, setIsDbInitialized] = createSignal(false);
+
+// Store file tree snapshots for undo (keyed by batchId)
+const fileSnapshots = new Map<string, FileNode[]>();
 
 // Computed
 const canUndo = createMemo(() => {
@@ -48,15 +51,19 @@ async function init(): Promise<void> {
 
 /**
  * Add a new history batch
+ * @param params.fileSnapshot - Optional snapshot of the file tree before this batch was applied (for undo)
  */
 async function addBatch(params: {
   name: string;
   description: string;
   operations: MoveOperation[];
+  fileSnapshot?: FileNode[];
 }): Promise<HistoryBatch> {
+  const batchId = generateId();
+
   const entries: HistoryEntry[] = params.operations.map((op) => ({
     id: generateId(),
-    batchId: '', // Will be set below
+    batchId,
     operationType: 'move',
     sourcePath: op.sourcePath,
     destinationPath: op.destinationPath,
@@ -70,16 +77,18 @@ async function addBatch(params: {
   }));
 
   const batch: HistoryBatch = {
-    id: generateId(),
+    id: batchId,
     name: params.name,
     description: params.description,
-    entries: entries.map((e) => ({ ...e, batchId: '' })),
+    entries,
     timestamp: new Date(),
     isUndone: false,
   };
 
-  // Update entries with batch ID
-  batch.entries = batch.entries.map((e) => ({ ...e, batchId: batch.id }));
+  // Save file tree snapshot for undo
+  if (params.fileSnapshot) {
+    fileSnapshots.set(batchId, params.fileSnapshot);
+  }
 
   // Add to state
   setHistory((prev) => [batch, ...prev]);
@@ -131,10 +140,16 @@ async function undoBatch(batchId: string): Promise<boolean> {
       await database.history.update(batch);
     }
 
-    // In production, this would also restore the original file locations
-    // For web demo, we just refresh the demo data
+    // Restore file tree from snapshot if available
     const { fileStore } = await import('./files');
-    fileStore.refreshFiles();
+    const snapshot = fileSnapshots.get(batchId);
+    if (snapshot) {
+      fileStore.setFiles(snapshot);
+      fileSnapshots.delete(batchId);
+    } else {
+      // No snapshot available - refresh files as fallback
+      fileStore.refreshFiles();
+    }
 
     return true;
   } catch (error) {

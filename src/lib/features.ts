@@ -113,29 +113,29 @@ export function getUnavailableFeatures(): Array<{
 }
 
 /**
- * Prompt user to download required models for a feature
+ * Check if a feature requires model downloads and return prompt info.
+ * Returns null if no download is needed, or a prompt object if models are missing.
+ * Callers should use the returned info to show a proper UI prompt.
  *
  * @param feature - Feature ID that requires models
- * @returns True if user wants to proceed to settings
+ * @returns Prompt info if models are needed, null otherwise
  */
-export function promptDownloadModels(feature: string): boolean {
+export function promptDownloadModels(feature: string): {
+  message: string;
+  navigateToSettings: () => void;
+} | null {
   const check = checkFeature(feature);
 
   if (check.available) {
-    return false; // No prompt needed
+    return null; // No prompt needed
   }
 
-  const userWantsToDownload = confirm(
-    `${check.reason}\n\nWould you like to go to Settings and download the required models now?`
-  );
-
-  if (userWantsToDownload) {
-    // Navigate to settings
-    window.location.hash = '#/settings/modules';
-    return true;
-  }
-
-  return false;
+  return {
+    message: `${check.reason} Would you like to go to Settings and download the required models?`,
+    navigateToSettings: () => {
+      window.location.hash = '#/settings/modules';
+    },
+  };
 }
 
 /**

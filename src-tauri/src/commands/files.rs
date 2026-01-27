@@ -202,24 +202,29 @@ fn create_file_node(path: &PathBuf) -> Result<FileNode, String> {
 fn get_file_type(extension: &str) -> String {
     match extension.to_lowercase().as_str() {
         // Documents
-        "doc" | "docx" | "txt" | "rtf" | "odt" | "md" => "document",
+        "doc" | "docx" | "txt" | "rtf" | "odt" | "md" | "tex" => "document",
         // PDFs
         "pdf" => "pdf",
         // Spreadsheets
-        "xls" | "xlsx" | "csv" | "ods" => "spreadsheet",
+        "xls" | "xlsx" | "csv" | "ods" | "numbers" => "spreadsheet",
         // Presentations
-        "ppt" | "pptx" | "odp" => "presentation",
+        "ppt" | "pptx" | "odp" | "key" => "presentation",
         // Images
-        "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "svg" | "ico" => "image",
+        "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "svg" | "ico"
+        | "tiff" | "tif" | "heic" | "heif" | "raw" | "cr2" | "nef" => "image",
         // Videos
-        "mp4" | "avi" | "mov" | "wmv" | "mkv" | "flv" | "webm" => "video",
+        "mp4" | "avi" | "mov" | "wmv" | "mkv" | "flv" | "webm"
+        | "m4v" | "mpeg" | "mpg" | "3gp" => "video",
         // Audio
-        "mp3" | "wav" | "flac" | "aac" | "ogg" | "wma" | "m4a" => "audio",
+        "mp3" | "wav" | "flac" | "aac" | "ogg" | "wma" | "m4a"
+        | "opus" | "aiff" => "audio",
         // Archives
-        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" => "archive",
+        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "iso" | "dmg" => "archive",
         // Code
-        "js" | "ts" | "jsx" | "tsx" | "py" | "java" | "c" | "cpp" | "h" | "rs" | "go" | "rb"
-        | "php" | "html" | "css" | "scss" | "json" | "xml" | "yaml" | "yml" => "code",
+        "js" | "ts" | "jsx" | "tsx" | "py" | "java" | "c" | "cpp" | "h" | "hpp"
+        | "cs" | "rs" | "go" | "rb" | "php" | "swift" | "kt" | "scala"
+        | "html" | "css" | "scss" | "sass" | "less" | "json" | "xml" | "yaml" | "yml"
+        | "toml" | "sql" | "sh" | "bash" | "ps1" | "r" | "lua" | "perl" | "pl" => "code",
         // Other
         _ => "other",
     }

@@ -102,11 +102,15 @@ async function applyPlan(): Promise<boolean> {
 
     setCurrentPlan(appliedPlan);
 
-    // Add to history for undo
+    // Save current file tree snapshot before applying changes (for undo)
+    const currentFiles = fileStore.files();
+
+    // Add to history for undo (with file snapshot)
     await historyStore.addBatch({
       name: plan.name,
       description: plan.description,
       operations: plan.operations,
+      fileSnapshot: currentFiles,
     });
 
     // Simulate file reorganization in the demo
@@ -124,13 +128,17 @@ async function applyPlan(): Promise<boolean> {
 
 /**
  * Simulate file reorganization for web demo
+ * Preserves files that are not part of the organization plan
  */
 function simulateFileReorganization(plan: OrganizationPlan): void {
-  // For the web demo, we rebuild the file tree based on the plan
-  const newFiles: FileNode[] = [];
-  const folderMap = new Map<string, FileNode>();
+  const currentFiles = fileStore.files();
+  const movedFileIds = new Set(plan.operations.map(op => op.sourceFile.id));
 
-  // Create new folder structure
+  // Keep files not affected by the plan
+  const preservedFiles = filterOutMovedFiles(currentFiles, movedFileIds);
+
+  // Create new folder structure for organized files
+  const folderMap = new Map<string, FileNode>();
   for (const folderPath of plan.newFolders) {
     const folder: FileNode = {
       id: `folder-${folderPath}`,
@@ -144,7 +152,6 @@ function simulateFileReorganization(plan: OrganizationPlan): void {
       isExpanded: true,
     };
     folderMap.set(folderPath, folder);
-    newFiles.push(folder);
   }
 
   // Move files to new locations
@@ -160,8 +167,28 @@ function simulateFileReorganization(plan: OrganizationPlan): void {
     }
   }
 
-  // Update the file store with the new structure
+  // Combine preserved files with new organized folders
+  const newFiles = [...preservedFiles, ...Array.from(folderMap.values())];
   fileStore.setFiles(newFiles);
+}
+
+/**
+ * Recursively filter out files that were moved by the plan
+ */
+function filterOutMovedFiles(nodes: FileNode[], movedIds: Set<string>): FileNode[] {
+  return nodes.reduce<FileNode[]>((acc, node) => {
+    if (movedIds.has(node.id)) return acc;
+    if (node.type === 'folder' && node.children) {
+      const filteredChildren = filterOutMovedFiles(node.children, movedIds);
+      // Keep folder if it still has children or wasn't affected
+      if (filteredChildren.length > 0) {
+        acc.push({ ...node, children: filteredChildren });
+      }
+    } else {
+      acc.push(node);
+    }
+    return acc;
+  }, []);
 }
 
 /**

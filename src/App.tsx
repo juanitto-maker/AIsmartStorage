@@ -11,6 +11,7 @@ import { requestStoragePermissions, isNativePlatform } from './utils/fileScanner
 const App: Component = () => {
   const [showSetup, setShowSetup] = createSignal(false);
   const [isReady, setIsReady] = createSignal(false);
+  const [initError, setInitError] = createSignal<string | null>(null);
 
   onMount(async () => {
     // Check if first launch setup is needed
@@ -22,7 +23,6 @@ const App: Component = () => {
     } else {
       // Setup already done - proceed to main app
       await initializeApp();
-      setIsReady(true);
     }
   });
 
@@ -35,7 +35,7 @@ const App: Component = () => {
 
         if (!hasPermission) {
           console.error('Storage permission denied');
-          alert('Storage permission is required to browse your files. Please grant permission in settings.');
+          setInitError('Storage permission is required to browse your files. Please grant permission in settings.');
           return;
         }
 
@@ -50,16 +50,16 @@ const App: Component = () => {
       // Initialize history
       await historyStore.init();
       console.log('Smart Storage AI initialized');
+      setIsReady(true);
     } catch (error) {
       console.error('Failed to initialize app:', error);
-      alert('Failed to initialize app: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setInitError(error instanceof Error ? error.message : 'Failed to initialize app');
     }
   }
 
   async function handleSetupComplete() {
     setShowSetup(false);
     await initializeApp();
-    setIsReady(true);
   }
 
   return (
@@ -67,8 +67,27 @@ const App: Component = () => {
       when={!showSetup()}
       fallback={<FirstLaunchSetup onComplete={handleSetupComplete} />}
     >
-      <Show when={isReady()} fallback={<div class="loading">Loading...</div>}>
+      <Show when={initError()}>
+        <div class="flex items-center justify-center h-screen bg-dark-900 p-6">
+          <div class="bg-dark-800 border border-accent-danger/30 rounded-xl p-6 max-w-md text-center">
+            <div class="text-accent-danger text-lg font-semibold mb-2">Initialization Error</div>
+            <p class="text-dark-300 text-sm mb-4">{initError()}</p>
+            <button
+              onClick={() => { setInitError(null); initializeApp(); }}
+              class="px-4 py-2 bg-accent-primary hover:bg-accent-primary/90 text-white rounded-lg text-sm font-medium transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </Show>
+      <Show when={!initError() && isReady()}>
         <MainLayout />
+      </Show>
+      <Show when={!initError() && !isReady()}>
+        <div class="flex items-center justify-center h-screen bg-dark-900 text-dark-300 text-sm">
+          Loading...
+        </div>
       </Show>
     </Show>
   );
