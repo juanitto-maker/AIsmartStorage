@@ -123,12 +123,12 @@ jobs:
             **Expected:** 15-20 MB (without embedded AI models)
 
             ### What's New
-            - Critical bug fixes (undefined AI variables, cache key mismatch, operator precedence)
-            - Security fix (XSS prevention in chat messages)
-            - Performance fix (Rust model reuse instead of reload per call)
-            - UX improvements (proper error UI, double-click confirm, ARIA labels)
-            - File type map sync between TypeScript and Rust backends
-            - History undo now properly restores file state
+            - Fix: AI model now loads correctly (bundled WASM locally, fixed wllama API calls)
+            - Fix: File scanner shows real files on Android (replaced unreliable stat() with readdir metadata)
+            - Fix: Landing page fits screen without scrolling
+            - Fix: AI error badge shows correct status (not_downloaded vs error)
+            - Fix: Consistent model download tracking across all download paths
+            - Previous: Critical bug fixes, XSS prevention, Rust model reuse, proper error UI
 
             ### Architecture
             - Lean APK with no embedded models

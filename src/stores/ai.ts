@@ -7,7 +7,7 @@
 import { createSignal } from 'solid-js';
 import type { AiStatus, DownloadProgress } from '../types';
 import { getModel } from '../lib/modelRegistry';
-import { isModelInstalled } from '../lib/modelDownloader';
+import { isModelInstalled, downloadModel as downloaderDownloadModel } from '../lib/modelDownloader';
 
 // Model configuration
 const MODEL_ID = 'smollm2-135m';
@@ -16,6 +16,13 @@ const MODEL_URL = MODEL_INFO.url;
 const MODEL_SIZE_MB = Math.round(MODEL_INFO.size / (1024 * 1024));
 const MODEL_STORAGE_KEY = 'smart-storage-models-v1';
 const MODEL_DOWNLOADED_KEY = 'smartstorage_model_downloaded';
+
+// Use local WASM files bundled with the app (works offline and in Capacitor WebView)
+// CDN URLs fail in Android WebView due to CORS/CSP restrictions
+const WLLAMA_WASM_PATHS = {
+  'single-thread/wllama.wasm': '/wllama/single-thread/wllama.wasm',
+  'multi-thread/wllama.wasm': '/wllama/multi-thread/wllama.wasm',
+} as const;
 
 // Embedded model paths for APK assets (Android)
 const EMBEDDED_MODEL_PATHS = [
@@ -138,32 +145,24 @@ function parseBackendStatus(backendStatus: unknown): AiStatus {
 // Check if model is already downloaded using new installer system
 async function checkModelDownloaded(): Promise<boolean> {
   try {
-    // Use new model installer system
-    return isModelInstalled(MODEL_ID);
+    // First check localStorage flag
+    if (!isModelInstalled(MODEL_ID)) {
+      return false;
+    }
+    // Also verify the model actually exists in Cache API
+    if ('caches' in window) {
+      const cache = await caches.open(MODEL_STORAGE_KEY);
+      const response = await cache.match(MODEL_URL);
+      if (response) {
+        return true;
+      }
+    }
+    // localStorage says installed but cache is empty - stale flag
+    console.warn('Model marked as installed but not found in cache, clearing stale flag');
+    return false;
   } catch (error) {
     console.error('Error checking if model is downloaded:', error);
     return false;
-  }
-}
-
-// Get model URL from Cache API (where downloader stores it)
-async function getModelFromCache(): Promise<string | null> {
-  try {
-    const modelUrl = MODEL_INFO.url;
-    if (!modelUrl) return null;
-
-    // Get from Cache API
-    if ('caches' in window) {
-      const cache = await caches.open(MODEL_STORAGE_KEY);
-      const response = await cache.match(modelUrl);
-      if (response) {
-        return URL.createObjectURL(await response.blob());
-      }
-    }
-    return null;
-  } catch (e) {
-    console.warn('Error getting model from cache:', e);
-    return null;
   }
 }
 
@@ -246,30 +245,36 @@ async function init(): Promise<void> {
   setIsInitialized(true);
 }
 
+// Create a configured Wllama instance with local WASM paths
+async function createWllamaInstance(): Promise<any> {
+  const { Wllama } = await import('@wllama/wllama');
+  return new Wllama(WLLAMA_WASM_PATHS);
+}
+
 // Load wllama model from cache
 async function loadWllamaModel(): Promise<void> {
   try {
-    const { Wllama } = await import('@wllama/wllama');
-
     // Get model from cache
     const cache = await caches.open(MODEL_STORAGE_KEY);
     const response = await cache.match(MODEL_URL);
 
     if (!response) {
-      throw new Error('Model not found in cache');
+      console.warn('Model not found in cache despite flag');
+      setStatus({ type: 'not_downloaded' });
+      return;
     }
 
     const modelBlob = await response.blob();
-    const modelArrayBuffer = await modelBlob.arrayBuffer();
+    console.log(`Loading model from cache: ${(modelBlob.size / 1024 / 1024).toFixed(1)}MB`);
 
-    // Initialize wllama with correct CDN URLs (pinned version for stability)
-    wllamaInstance = new Wllama({
-      'single-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.7/esm/single-thread/wllama.wasm',
-      'multi-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.7/esm/multi-thread/wllama.wasm',
+    // Initialize wllama with local WASM files
+    wllamaInstance = await createWllamaInstance();
+
+    // Load model from Blob (correct API: loadModel takes Blob[])
+    await wllamaInstance.loadModel([modelBlob], {
+      n_ctx: 2048,
+      n_threads: 2,
     });
-
-    // Load model from array buffer
-    await wllamaInstance.loadModelFromBuffer(new Uint8Array(modelArrayBuffer));
 
     modelLoaded = true;
     setStatus({ type: 'ready' });
@@ -281,48 +286,52 @@ async function loadWllamaModel(): Promise<void> {
   }
 }
 
-// Alternative model loading using URL directly
+// Alternative model loading using object URL
 async function loadWllamaModelAlternative(): Promise<void> {
   try {
-    const { Wllama } = await import('@wllama/wllama');
+    wllamaInstance = await createWllamaInstance();
 
-    wllamaInstance = new Wllama({
-      'single-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.7/esm/single-thread/wllama.wasm',
-      'multi-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.7/esm/multi-thread/wllama.wasm',
-    });
-
-    // Load directly from cache URL
+    // Load directly from cache via object URL
     const cache = await caches.open(MODEL_STORAGE_KEY);
     const response = await cache.match(MODEL_URL);
 
     if (response) {
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
-      await wllamaInstance.loadModelFromUrl(url);
-      URL.revokeObjectURL(url);
+      console.log(`Loading model via URL: ${(blob.size / 1024 / 1024).toFixed(1)}MB`);
+
+      try {
+        await wllamaInstance.loadModelFromUrl(url, {
+          n_ctx: 2048,
+          n_threads: 2,
+        });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
 
       modelLoaded = true;
       setStatus({ type: 'ready' });
       console.log('AI model loaded via alternative method');
     } else {
-      throw new Error('Model not in cache');
+      // Model genuinely not in cache - not an error, just needs download
+      console.warn('Model not in cache, download required');
+      setStatus({ type: 'not_downloaded' });
     }
   } catch (error) {
-    console.error('Alternative loading failed:', error);
-    setStatus({ type: 'error', message: 'Failed to load model. Please re-download.' });
-    localStorage.removeItem(MODEL_DOWNLOADED_KEY);
+    console.error('Alternative loading also failed:', error);
+    setStatus({
+      type: 'error',
+      message: `Failed to load AI engine: ${error instanceof Error ? error.message : String(error)}`,
+    });
   }
 }
 
 // Load model from embedded APK assets
 async function loadEmbeddedModel(): Promise<void> {
   try {
-    const { Wllama } = await import('@wllama/wllama');
-
     console.log('Loading embedded AI model from APK assets...');
 
     // Use the path that was discovered during checkEmbeddedModel()
-    // or try all paths if not set
     const pathsToTry = workingModelPath
       ? [workingModelPath]
       : EMBEDDED_MODEL_PATHS;
@@ -360,23 +369,22 @@ async function loadEmbeddedModel(): Promise<void> {
       throw new Error(`Embedded model file appears corrupted (size: ${modelBlob.size} bytes, expected >50MB)`);
     }
 
-    const modelArrayBuffer = await modelBlob.arrayBuffer();
     console.log('Model loaded into memory, initializing wllama...');
 
-    // Initialize wllama with correct CDN URLs
-    wllamaInstance = new Wllama({
-      'single-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.7/esm/single-thread/wllama.wasm',
-      'multi-thread/wllama.wasm': 'https://cdn.jsdelivr.net/npm/@wllama/wllama@2.3.7/esm/multi-thread/wllama.wasm',
+    // Initialize wllama with local WASM files
+    wllamaInstance = await createWllamaInstance();
+
+    console.log('Wllama initialized, loading model...');
+
+    // Load model from Blob (correct API)
+    await wllamaInstance.loadModel([modelBlob], {
+      n_ctx: 2048,
+      n_threads: 2,
     });
-
-    console.log('Wllama initialized, loading model buffer...');
-
-    // Load model from array buffer
-    await wllamaInstance.loadModelFromBuffer(new Uint8Array(modelArrayBuffer));
 
     modelLoaded = true;
     embeddedModelAvailable = true;
-    workingModelPath = successPath; // Remember this path
+    workingModelPath = successPath;
     setStatus({ type: 'ready' });
     console.log('Embedded AI model loaded successfully!');
   } catch (error) {
@@ -387,7 +395,7 @@ async function loadEmbeddedModel(): Promise<void> {
     if (modelExists) {
       await loadWllamaModel();
     } else {
-      setStatus({ type: 'error', message: 'Failed to load AI model. Please download.' });
+      setStatus({ type: 'not_downloaded' });
     }
   }
 }
@@ -410,58 +418,22 @@ async function downloadModel(): Promise<boolean> {
     }
   }
 
-  // Web/Capacitor mode - download to cache
+  // Web/Capacitor mode - use the shared modelDownloader for consistent caching
   try {
     setStatus({ type: 'downloading', progress: 0 });
 
-    const response = await fetch(MODEL_URL);
-
-    if (!response.ok) {
-      throw new Error(`Download failed: ${response.status}`);
-    }
-
-    const contentLength = response.headers.get('content-length');
-    const total = contentLength ? parseInt(contentLength, 10) : MODEL_SIZE_MB * 1024 * 1024;
-
-    const reader = response.body?.getReader();
-    if (!reader) {
-      throw new Error('Failed to get response reader');
-    }
-
-    const chunks: Uint8Array[] = [];
-    let received = 0;
-
-    while (true) {
-      const { done, value } = await reader.read();
-
-      if (done) break;
-
-      chunks.push(value);
-      received += value.length;
-
-      const progress = Math.round((received / total) * 100);
-      setStatus({ type: 'downloading', progress });
+    const success = await downloaderDownloadModel(MODEL_ID, (progress) => {
+      setStatus({ type: 'downloading', progress: progress.progress });
       setDownloadProgress({
-        downloaded: received,
-        total,
-        progress,
+        downloaded: progress.downloaded,
+        total: progress.total,
+        progress: progress.progress,
       });
+    });
+
+    if (!success) {
+      throw new Error('Download failed');
     }
-
-    // Combine chunks into single blob
-    const blob = new Blob(chunks as BlobPart[], { type: 'application/octet-stream' });
-
-    // Verify size (should be > 50MB)
-    if (blob.size < 50 * 1024 * 1024) {
-      throw new Error('Downloaded file is too small - may be corrupted');
-    }
-
-    // Store in cache
-    const cache = await caches.open(MODEL_STORAGE_KEY);
-    await cache.put(MODEL_URL, new Response(blob));
-    localStorage.setItem(MODEL_DOWNLOADED_KEY, 'true');
-
-    console.log(`Model downloaded: ${(blob.size / 1024 / 1024).toFixed(1)}MB`);
 
     // Load the model
     setStatus({ type: 'loading' });
@@ -473,16 +445,6 @@ async function downloadModel(): Promise<boolean> {
     setStatus({ type: 'error', message: String(error) });
     return false;
   }
-}
-
-// Format prompt for SmolLM2-Instruct
-function formatPrompt(userMessage: string): string {
-  return `<|im_start|>system
-You are a helpful AI assistant for organizing files. You help users organize, find, and manage their files. Keep responses concise and helpful.<|im_end|>
-<|im_start|>user
-${userMessage}<|im_end|>
-<|im_start|>assistant
-`;
 }
 
 // Generate AI response
@@ -508,21 +470,30 @@ async function generateResponse(prompt: string): Promise<string> {
   }
 
   try {
-    const formattedPrompt = formatPrompt(prompt);
-
-    const result = await wllamaInstance.createCompletion(formattedPrompt, {
-      nPredict: 256,
-      temperature: 0.7,
-      topP: 0.9,
-      stopTokens: ['<|im_end|>', '<|im_start|>'],
-    });
+    // Use createChatCompletion for proper chat template handling
+    // This automatically handles stop tokens and formatting
+    const result = await wllamaInstance.createChatCompletion(
+      [
+        {
+          role: 'system',
+          content: 'You are a helpful AI assistant for organizing files. You help users organize, find, and manage their files. Keep responses concise and helpful.',
+        },
+        {
+          role: 'user',
+          content: prompt,
+        },
+      ],
+      {
+        nPredict: 256,
+        sampling: {
+          temp: 0.7,
+          top_p: 0.9,
+        },
+      }
+    );
 
     // Clean up the response
-    let response = result.trim();
-
-    // Remove any trailing special tokens
-    response = response.replace(/<\|im_end\|>/g, '').replace(/<\|im_start\|>/g, '').trim();
-
+    const response = (typeof result === 'string' ? result : String(result)).trim();
     return response || "I'm here to help you organize your files. What would you like to do?";
   } catch (error) {
     console.error('Web inference error:', error);
