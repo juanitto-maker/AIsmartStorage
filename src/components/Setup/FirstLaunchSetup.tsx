@@ -1,6 +1,5 @@
 import { Component, createSignal, onMount, Show } from 'solid-js';
 import { downloadModel, type DownloadProgress } from '../../lib/modelDownloader';
-import { detectCapabilities } from '../../lib/systemCapabilities';
 import { getModel, formatBytes } from '../../lib/modelRegistry';
 
 /**
@@ -17,8 +16,8 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
   const [isWiFi, setIsWiFi] = createSignal(true);
   const [canSkip, setCanSkip] = createSignal(true);
 
-  // Get model info from registry
-  const modelInfo = getModel('smollm2-135m');
+  // Get model info from registry (hardcoded ID always exists)
+  const modelInfo = getModel('smollm2-135m')!;
 
   onMount(async () => {
     // Detect network type

@@ -129,9 +129,12 @@ export interface AiStatus {
 }
 
 export interface DownloadProgress {
+  modelId?: string;
   downloaded: number;
   total: number;
   progress: number;
+  status?: 'downloading' | 'verifying' | 'complete' | 'error';
+  error?: string;
 }
 
 // ----------------------------------------------------------------------------

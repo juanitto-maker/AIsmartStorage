@@ -82,9 +82,9 @@ const INTENT_PATTERNS: Array<{
     intent: 'undo',
   },
 
-  // Preview intents
+  // Preview intents (more specific to avoid matching "show me X" which is search)
   {
-    pattern: /\b(preview|show|what\s+would|how\s+would|simulate)\b/i,
+    pattern: /\b(preview|what\s+would|how\s+would|simulate)\b/i,
     intent: 'preview',
   },
 

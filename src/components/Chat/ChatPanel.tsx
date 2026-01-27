@@ -11,6 +11,7 @@ import { MessageCircleIcon, RefreshIcon, DownloadIcon } from '../Common/Icons';
 export const ChatPanel: Component = () => {
   let messagesContainerRef: HTMLDivElement | undefined;
   const [showDownloadDialog, setShowDownloadDialog] = createSignal(false);
+  const [confirmClear, setConfirmClear] = createSignal(false);
 
   const messages = () => chatStore.messages();
   const isProcessing = () => chatStore.isProcessing();
@@ -45,8 +46,13 @@ export const ChatPanel: Component = () => {
   });
 
   const handleClearChat = () => {
-    if (confirm('Clear chat history?')) {
+    if (confirmClear()) {
       chatStore.clearChat();
+      setConfirmClear(false);
+    } else {
+      setConfirmClear(true);
+      // Reset confirmation after 3 seconds
+      setTimeout(() => setConfirmClear(false), 3000);
     }
   };
 
@@ -74,8 +80,13 @@ export const ChatPanel: Component = () => {
           </div>
           <button
             onClick={handleClearChat}
-            class="p-1.5 rounded hover:bg-dark-700 text-dark-400 hover:text-dark-200 transition-colors"
-            title="Clear chat"
+            class={`p-1.5 rounded transition-colors ${
+              confirmClear()
+                ? 'bg-accent-danger/20 text-accent-danger hover:bg-accent-danger/30'
+                : 'hover:bg-dark-700 text-dark-400 hover:text-dark-200'
+            }`}
+            title={confirmClear() ? 'Click again to confirm' : 'Clear chat'}
+            aria-label={confirmClear() ? 'Confirm clear chat' : 'Clear chat'}
           >
             <RefreshIcon size={16} />
           </button>

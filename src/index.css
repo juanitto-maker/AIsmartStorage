@@ -113,11 +113,6 @@
     box-shadow: 0 0 20px rgba(34, 197, 94, 0.3);
   }
 
-  /* Animation helpers */
-  .animate-in {
-    animation: fadeIn 0.2s ease-out;
-  }
-
   /* Dark backgrounds */
   .bg-dark-750 {
     background-color: #273449;
@@ -128,39 +123,7 @@
   }
 }
 
-/* Keyframe animations */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
-/* Bounce animation for typing indicator */
+/* Keyframe animations (only custom ones not already in tailwind.config.js) */
 @keyframes bounce {
   0%, 100% {
     transform: translateY(0);
