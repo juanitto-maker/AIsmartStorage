@@ -24,29 +24,36 @@ const INTENT_PATTERNS: Array<{
     query?: (match: RegExpMatchArray) => string;
   };
 }> = [
-  // Organize intents
+  // "How do I ...?" is a question about the app: show the help card rather
+  // than treating the rest of the sentence as a command
   {
-    pattern: /\b(organize|sort|arrange|group|categorize)\b.*\b(by\s+)?(type|file\s*type|category)/i,
+    pattern: /\bhow\s+(do|can|would|should)\s+(i|you|we)\b/i,
+    intent: 'help',
+  },
+
+  // Organize intents (British spellings included)
+  {
+    pattern: /\b(organi[sz]e|sort|arrange|group|categori[sz]e)\b.*\b(by\s+)?(type|file\s*type|category)/i,
     intent: 'organize',
     extractors: { rule: () => 'byType' },
   },
   {
-    pattern: /\b(organize|sort|arrange|group)\b.*\b(by\s+)?(date|time|when|year|month)/i,
+    pattern: /\b(organi[sz]e|sort|arrange|group)\b.*\b(by\s+)?(date|time|when|year|month)/i,
     intent: 'organize',
     extractors: { rule: () => 'byDate' },
   },
   {
-    pattern: /\b(organize|sort|arrange|group)\b.*\b(by\s+)?(size|big|small|large)/i,
+    pattern: /\b(organi[sz]e|sort|arrange|group)\b.*\b(by\s+)?(size|big|small|large)/i,
     intent: 'organize',
     extractors: { rule: () => 'bySize' },
   },
   {
-    pattern: /\b(organize|sort|arrange|group)\b.*\b(by\s+)?(extension|ext)/i,
+    pattern: /\b(organi[sz]e|sort|arrange|group)\b.*\b(by\s+)?(extension|ext)/i,
     intent: 'organize',
     extractors: { rule: () => 'byExtension' },
   },
   {
-    pattern: /\b(organize|sort|clean\s*up|tidy|arrange)\b/i,
+    pattern: /\b(organi[sz]e|sort|clean\s*up|tidy|arrange)\b/i,
     intent: 'organize',
   },
 
@@ -68,7 +75,7 @@ const INTENT_PATTERNS: Array<{
     intent: 'analyze',
   },
   {
-    pattern: /\b(analyze|analysis|statistics|stats|summary|overview)\b/i,
+    pattern: /\b(analy[sz]e|analysis|statistics|stats|summary|overview)\b/i,
     intent: 'analyze',
   },
   {
@@ -188,10 +195,10 @@ export function generateResponse(intent: ParsedIntent): string {
     case 'cancel':
       return "No problem, I've cancelled the operation. What else can I help you with?";
     case 'help':
-      return generateHelpResponse();
+      return getHelpCard('help');
     case 'unknown':
     default:
-      return generateUnknownResponse();
+      return getHelpCard('unknown');
   }
 }
 
@@ -225,36 +232,25 @@ function generateAnalyzeResponse(): string {
   return "I'll analyze your storage usage and show you what's taking up the most space.";
 }
 
-function generateHelpResponse(): string {
-  return `Here's what I can help you with:
+/**
+ * The fixed help card, shown for "help" and for anything the app does not
+ * understand. It lists only commands that work and never involves the model.
+ */
+export function getHelpCard(reason: 'help' | 'unknown' = 'help'): string {
+  const heading =
+    reason === 'unknown'
+      ? "**I didn't understand that.** Here is what I can do:"
+      : '**Here is what I can do:**';
 
-**Organize files:**
-- "Organize my downloads by type"
-- "Sort files by date"
-- "Group files by size"
+  return `${heading}
 
-**Search files:**
-- "Find all PDFs"
-- "Show me large videos"
-- "Where are my documents?"
+- **organize by type** (or by date, size, extension): preview a new folder structure
+- **find invoice**: search file names for a word
+- **what's taking up space?**: storage summary
+- **cancel**: close the preview
+- **help**: show this list
 
-**Analyze storage:**
-- "What's taking up space?"
-- "Show storage statistics"
-
-Organizing shows a preview only: no file is moved.
-
-Just type your request and I'll help you organize your files!`;
-}
-
-function generateUnknownResponse(): string {
-  const responses = [
-    "I'm not sure I understand. Could you try rephrasing that? You can ask me to organize files, search for specific types, or analyze your storage.",
-    "I didn't quite catch that. Try saying something like 'organize by type' or 'find all images'.",
-    "Hmm, I'm not sure what you mean. Type 'help' to see what I can do!",
-  ];
-
-  return responses[Math.floor(Math.random() * responses.length)];
+I only preview: I can't move, rename or delete files.`;
 }
 
 /**
@@ -293,7 +289,7 @@ export function getSuggestions(): ChatSuggestion[] {
     },
     {
       id: '3',
-      text: 'Find large files',
+      text: 'Find screenshot',
       intent: 'search',
       icon: '🔍',
     },
@@ -312,15 +308,15 @@ export function getSuggestions(): ChatSuggestion[] {
 export function getWelcomeMessage(): ChatMessage {
   return createMessage(
     'assistant',
-    `Welcome to Smart Storage AI! I'm your privacy-first file organizer.
+    `Welcome to Smart Storage AI, a file organizer **prototype**.
 
-I run 100% locally on your device - no internet required, your files stay private.
+I can preview a new folder structure, search file names and summarize your storage. I don't move, rename or delete anything.
 
-**Quick actions:**
-- "Organize my downloads by type"
-- "Find all large files"
-- "What's using the most space?"
+**Try:**
+- "organize by type"
+- "find screenshot"
+- "what's taking up space?"
 
-How can I help you organize your files today?`
+Type "help" to see the commands.`
   );
 }
