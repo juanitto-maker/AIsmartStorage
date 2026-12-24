@@ -180,11 +180,11 @@ export function generateResponse(intent: ParsedIntent): string {
     case 'analyze':
       return generateAnalyzeResponse();
     case 'undo':
-      return "I'll undo the last change. Ready to revert?";
+      return "There's nothing to undo: this app never moves files.";
     case 'preview':
       return "I'll show you a preview of the proposed changes. Which organization rule would you like to try? (by type, date, or size)";
     case 'apply':
-      return "Applying the changes now...";
+      return "Moving files is not built yet, so nothing on your device changes.";
     case 'cancel':
       return "No problem, I've cancelled the operation. What else can I help you with?";
     case 'help':
@@ -242,9 +242,7 @@ function generateHelpResponse(): string {
 - "What's taking up space?"
 - "Show storage statistics"
 
-**Manage changes:**
-- "Undo the last change"
-- "Show history"
+Organizing shows a preview only: no file is moved.
 
 Just type your request and I'll help you organize your files!`;
 }
