@@ -9,6 +9,7 @@ import {
   generateResponse,
   createMessage,
   getSuggestions,
+  countMatches,
   getWelcomeMessage,
 } from '../utils/chatEngine';
 import { previewStore } from './preview';
@@ -209,24 +210,15 @@ async function handleSearchIntent(intent: ParsedIntent): Promise<void> {
 
   // Add note about results
   setTimeout(() => {
-    const visibleFiles = fileStore.visibleFiles();
-    const count = countFiles(visibleFiles);
+    // The filtered tree also holds the folders around each hit: count names
+    const count = countMatches(fileStore.visibleFiles(), query);
 
     addAssistantMessage(
-      `Found ${count} matching items. Check the file browser on the left to see the results.`
+      count === 0
+        ? 'Nothing matched that name.'
+        : `Found ${count} matching ${pluralize(count, 'item')}. See ${count === 1 ? 'it' : 'them'} in Files.`
     );
   }, 500);
-}
-
-function countFiles(nodes: any[]): number {
-  let count = 0;
-  for (const node of nodes) {
-    count++;
-    if (node.children) {
-      count += countFiles(node.children);
-    }
-  }
-  return count;
 }
 
 /**

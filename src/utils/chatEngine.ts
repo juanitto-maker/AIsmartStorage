@@ -11,8 +11,29 @@ import type {
   OrganizationRule,
   FileType,
   ChatSuggestion,
+  FileNode,
 } from '../types';
 import { generateId } from './helpers';
+
+/** "where is my invoice?" is a search for "invoice" */
+function searchTerm(captured: string | undefined): string {
+  return (captured ?? '')
+    .trim()
+    .replace(/[?!.]+$/, '')
+    .replace(/^(?:(?:for|all|any|some|my|the|a|an)\s+)+/, '')
+    .trim();
+}
+
+/** How many names in a filtered tree contain the query (lower case) */
+export function countMatches(nodes: FileNode[], query: string): number {
+  return nodes.reduce(
+    (total, node) =>
+      total +
+      (node.name.toLowerCase().includes(query) ? 1 : 0) +
+      (node.children ? countMatches(node.children, query) : 0),
+    0
+  );
+}
 
 // Pattern matching rules for intent detection
 const INTENT_PATTERNS: Array<{
@@ -61,12 +82,12 @@ const INTENT_PATTERNS: Array<{
   {
     pattern: /\b(find|search|look\s*for|where\s*(is|are)|locate)\b\s*(all\s+)?(the\s+)?(.+)/i,
     intent: 'search',
-    extractors: { query: (m) => m[5]?.trim() || '' },
+    extractors: { query: (m) => searchTerm(m[5]) },
   },
   {
     pattern: /\b(show\s*me|list)\b\s*(all\s+)?(the\s+)?(.+)/i,
     intent: 'search',
-    extractors: { query: (m) => m[4]?.trim() || '' },
+    extractors: { query: (m) => searchTerm(m[4]) },
   },
 
   // Analyze intents
