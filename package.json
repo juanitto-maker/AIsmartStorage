@@ -1,7 +1,7 @@
 {
   "name": "smart-storage-ai",
   "version": "0.1.0",
-  "description": "Privacy-first AI file organizer - 100% local, zero network calls",
+  "description": "File organizer prototype: previews a new folder structure, moves nothing",
   "type": "module",
   "scripts": {
     "dev": "vite",

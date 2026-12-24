@@ -1,7 +1,7 @@
 {
   "name": "Smart Storage AI",
   "short_name": "Smart Storage",
-  "description": "Privacy-first AI file organizer. 100% local, zero network calls.",
+  "description": "A file organizer prototype: previews a new folder structure and moves nothing.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#020617",

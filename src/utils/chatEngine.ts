@@ -214,7 +214,7 @@ function generateOrganizeResponse(intent: ParsedIntent): string {
     custom: "using custom rules",
   };
 
-  return `I'll organize your files ${ruleDescriptions[rule]}. Let me analyze your files and show you a preview of the proposed changes.`;
+  return `Here is a preview of your files organized ${ruleDescriptions[rule]}. Nothing is moved.`;
 }
 
 function generateSearchResponse(intent: ParsedIntent): string {

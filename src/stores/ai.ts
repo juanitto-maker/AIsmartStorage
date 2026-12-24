@@ -512,7 +512,7 @@ function getModelInfo() {
     name: 'SmolLM2-135M-Instruct',
     size: `${MODEL_SIZE_MB}MB`,
     url: MODEL_URL,
-    description: '100% local processing - no data leaves your device',
+    description: 'Runs on your device; your files are not uploaded',
     embedded: embeddedModelAvailable,
   };
 }
