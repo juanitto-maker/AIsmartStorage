@@ -172,7 +172,7 @@ Preview. Nothing is executed.
 
 ## 💎 Editions
 
-There is one edition: the code in this repository. Nothing is sold, and there is no Pro edition.
+There is one edition today: the code in this repository. Nothing is sold.
 
 **Ideas, not built:** content reading and OCR, image and audio models, custom rules, scheduled
 organizing, several storage locations, database encryption.
@@ -351,15 +351,12 @@ See [ROADMAP.md](ROADMAP.md) for detailed milestones.
 - [Tauri](https://tauri.app/) — Cross-platform framework
 - [SmolLM](https://huggingface.co/HuggingFaceTB/SmolLM-135M) — Tiny language model
 - [wllama](https://github.com/ngxson/wllama) — llama.cpp in WebAssembly
-- All our [contributors](CONTRIBUTORS.md)
 
 ---
 
 ## 📬 Contact
 
-- **Issues:** [GitHub Issues](https://github.com/[username]/smart-storage-ai/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/[username]/smart-storage-ai/discussions)
-- **Email:** [your-email]
+- **Issues:** [GitHub Issues](https://github.com/juanitto-maker/AIsmartStorage/issues)
 
 ---
 
