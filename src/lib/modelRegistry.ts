@@ -23,7 +23,9 @@ export interface ModelInfo {
     minStorageMB: number;
   };
   url: string;
-  sha256?: string; // Optional checksum for verification
+  legacyUrls?: string[]; // Older cache keys for the same file
+  // SHA-256 of the file. The downloader refuses to use a model without one
+  sha256?: string;
   version: string;
 }
 
@@ -39,8 +41,8 @@ export const MODEL_REGISTRY: Record<string, ModelInfo> = {
     id: 'smollm2-135m',
     name: 'SmolLM2-135M',
     description: 'AI chat assistant for natural language file organization',
-    size: 96468992, // 92MB (GGUF Q4_K_M quantized)
-    sizeHuman: '92 MB',
+    size: 105454432, // exact bytes of the pinned file (GGUF Q4_K_M)
+    sizeHuman: '101 MB',
     format: 'gguf',
     category: 'text',
     features: [
@@ -53,7 +55,14 @@ export const MODEL_REGISTRY: Record<string, ModelInfo> = {
       minRamMB: 512,
       minStorageMB: 100,
     },
-    url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+    // Pinned to one revision. The checksum is the SHA-256 from that revision's
+    // Git LFS pointer; "npm run models:checksums" prints the same kind of value
+    // for a local copy. src-tauri/src/commands/ai.rs pins the same two values.
+    url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/f0a2b81d63eb57be0e90e82e327e03a7fc66a7dc/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+    legacyUrls: [
+      'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+    ],
+    sha256: '2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d',
     version: '1.0.0',
   },
 

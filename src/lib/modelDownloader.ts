@@ -5,8 +5,8 @@
  * Uses Cache API for persistent storage across app sessions.
  */
 
-import { getModel } from './modelRegistry';
-import { verifyChecksum } from './crypto';
+import { getModel, type ModelInfo } from './modelRegistry';
+import { sha256Blob } from './crypto';
 
 export interface DownloadProgress {
   modelId: string;
@@ -22,6 +22,44 @@ export type DownloadCallback = (progress: DownloadProgress) => void;
 // Cache configuration
 const CACHE_NAME = 'smart-storage-models-v1';
 const INSTALLED_MODELS_KEY = 'installed_models';
+
+/** A model file that is not the one the registry pins */
+export class ModelChecksumError extends Error {
+  constructor(model: ModelInfo) {
+    super(
+      `${model.name}: the file does not match its checksum, so it was not used. Please download it again.`
+    );
+    this.name = 'ModelChecksumError';
+  }
+}
+
+/**
+ * Throw unless the blob is exactly the file the registry pins. A model without
+ * a checksum cannot be verified, so it is refused too.
+ */
+export async function assertModelChecksum(model: ModelInfo, blob: Blob): Promise<void> {
+  if (!model.sha256) {
+    throw new Error(`${model.name} has no checksum yet, so it cannot be used.`);
+  }
+  if ((await sha256Blob(blob)) !== model.sha256.toLowerCase()) {
+    throw new ModelChecksumError(model);
+  }
+}
+
+/** The cache keys a model may be stored under: the current URL, then older ones */
+function cacheKeys(model: ModelInfo): string[] {
+  return [model.url, ...(model.legacyUrls ?? [])];
+}
+
+/** The cached response for a model, not yet verified */
+async function matchCached(model: ModelInfo): Promise<Response | undefined> {
+  const cache = await caches.open(CACHE_NAME);
+  for (const key of cacheKeys(model)) {
+    const response = await cache.match(key);
+    if (response) return response;
+  }
+  return undefined;
+}
 
 /**
  * Get list of installed models
@@ -102,6 +140,11 @@ export async function downloadModel(
   };
 
   try {
+    // Do not spend the user's data on a file that could not be verified
+    if (!model.sha256) {
+      throw new Error(`${model.name} has no checksum yet, so it cannot be used.`);
+    }
+
     console.log(`Starting download: ${model.name} (${model.sizeHuman})`);
     notifyProgress({ status: 'downloading', progress: 0 });
 
@@ -152,18 +195,11 @@ export async function downloadModel(
       );
     }
 
-    // Verify checksum if provided
-    if (model.sha256) {
-      console.log('Verifying checksum...');
-      notifyProgress({ progress: 99, status: 'verifying' });
-
-      const isValid = await verifyChecksum(blob, model.sha256);
-      if (!isValid) {
-        throw new Error('Checksum verification failed - file may be corrupted');
-      }
-
-      console.log('✓ Checksum verified');
-    }
+    // Nothing is stored unless it is the pinned file
+    console.log('Verifying checksum...');
+    notifyProgress({ progress: 99, status: 'verifying' });
+    await assertModelChecksum(model, blob);
+    console.log('✓ Checksum verified');
 
     // Store in cache
     console.log('Storing in cache...');
@@ -217,7 +253,9 @@ export async function deleteModel(modelId: string): Promise<void> {
 
     // Remove from cache
     const cache = await caches.open(CACHE_NAME);
-    await cache.delete(model.url);
+    for (const key of cacheKeys(model)) {
+      await cache.delete(key);
+    }
 
     // Mark as uninstalled
     markAsUninstalled(modelId);
@@ -230,10 +268,12 @@ export async function deleteModel(modelId: string): Promise<void> {
 }
 
 /**
- * Get model blob from cache
+ * Get a cached model file, checked against its checksum. Everything that loads
+ * a model goes through this. A file that does not match is deleted.
  *
  * @param modelId - ID of the model to retrieve
- * @returns Blob if found, null otherwise
+ * @returns Blob if cached, null if not
+ * @throws ModelChecksumError if the cached file is not the pinned one
  */
 export async function getModelBlob(modelId: string): Promise<Blob | null> {
   const model = getModel(modelId);
@@ -241,19 +281,21 @@ export async function getModelBlob(modelId: string): Promise<Blob | null> {
     return null;
   }
 
-  try {
-    const cache = await caches.open(CACHE_NAME);
-    const response = await cache.match(model.url);
-
-    if (!response) {
-      return null;
-    }
-
-    return await response.blob();
-  } catch (error) {
-    console.error(`Failed to get model ${modelId}:`, error);
+  const response = await matchCached(model);
+  if (!response) {
     return null;
   }
+
+  const blob = await response.blob();
+  try {
+    await assertModelChecksum(model, blob);
+  } catch (error) {
+    if (error instanceof ModelChecksumError) {
+      await deleteModel(modelId);
+    }
+    throw error;
+  }
+  return blob;
 }
 
 /**
@@ -281,9 +323,11 @@ export async function getInstalledModelsSize(): Promise<number> {
   let totalSize = 0;
 
   for (const modelId of installed) {
-    const blob = await getModelBlob(modelId);
-    if (blob) {
-      totalSize += blob.size;
+    // Size only: nothing is loaded here, so there is nothing to verify
+    const model = getModel(modelId);
+    const response = model ? await matchCached(model) : undefined;
+    if (response) {
+      totalSize += (await response.blob()).size;
     }
   }
 
@@ -354,9 +398,7 @@ export async function isModelCached(modelId: string): Promise<boolean> {
   if (!model) return false;
 
   try {
-    const cache = await caches.open(CACHE_NAME);
-    const response = await cache.match(model.url);
-    return !!response;
+    return !!(await matchCached(model));
   } catch (error) {
     return false;
   }

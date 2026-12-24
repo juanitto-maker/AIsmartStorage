@@ -42,12 +42,14 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
 
     try {
       // Download SmolLM2 (required for AI features)
+      let failure = 'Download failed';
       const success = await downloadModel('smollm2-135m', (p) => {
         setProgress(p);
+        if (p.error) failure = `Download failed: ${p.error}`;
       });
 
       if (!success) {
-        throw new Error('Download failed');
+        throw new Error(failure);
       }
 
       // Mark setup as complete

@@ -28,6 +28,8 @@ export {
   isModelInstalled,
   isModelCached,
   clearAllModels,
+  assertModelChecksum,
+  ModelChecksumError,
   type DownloadProgress,
   type DownloadCallback,
 } from './modelDownloader';

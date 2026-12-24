@@ -127,7 +127,7 @@ export const ChatPanel: Component = () => {
 
             <div class="mb-4">
               <p class="text-sm text-dark-300 mb-3">
-                Smart Storage AI needs to download a small language model (~92MB) to provide
+                Smart Storage AI needs to download a small language model (~101 MB) to provide
                 intelligent file organization suggestions. This only happens once.
               </p>
 
@@ -138,7 +138,7 @@ export const ChatPanel: Component = () => {
                 </div>
                 <div class="flex justify-between mb-1">
                   <span>Size:</span>
-                  <span class="text-dark-200">~92 MB</span>
+                  <span class="text-dark-200">~101 MB</span>
                 </div>
                 <div class="flex justify-between">
                   <span>Privacy:</span>
@@ -169,7 +169,8 @@ export const ChatPanel: Component = () => {
               </div>
             </Show>
 
-            <Show when={aiStore.hasError()}>
+            {/* A failed download, or a model file that did not pass its checksum */}
+            <Show when={aiStore.hasError() || (aiStore.needsDownload() && aiStore.status().message)}>
               <div class="mb-4 p-3 bg-accent-danger/10 border border-accent-danger/30 rounded-lg">
                 <p class="text-sm text-accent-danger">
                   {aiStore.status().message || 'Download failed. Please try again.'}
