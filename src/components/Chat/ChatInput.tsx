@@ -9,7 +9,7 @@ import type { ChatSuggestion } from '../../types';
 
 export const ChatInput: Component = () => {
   let inputRef: HTMLTextAreaElement | undefined;
-  const [isFocused, setIsFocused] = createSignal(false);
+  const [, setIsFocused] = createSignal(false);
 
   const inputValue = () => chatStore.inputValue();
   const isProcessing = () => chatStore.isProcessing();

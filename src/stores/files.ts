@@ -118,8 +118,6 @@ function updateFileSelection(
   multiSelect: boolean
 ): FileNode[] {
   return nodes.map((node) => {
-    const isSelected = node.id === fileId ? !node.isSelected : multiSelect && node.isSelected;
-
     return {
       ...node,
       isSelected: node.id === fileId ? !node.isSelected : multiSelect ? node.isSelected : false,
@@ -134,7 +132,7 @@ function updateFileSelection(
  * Clear all selections
  */
 function clearSelection(): void {
-  setSelectedFiles(new Set());
+  setSelectedFiles(new Set<string>());
   setFiles((prev) => clearAllSelections(prev));
 }
 
@@ -179,7 +177,7 @@ function expandAll(): void {
  * Collapse all folders
  */
 function collapseAll(): void {
-  setExpandedFolders(new Set());
+  setExpandedFolders(new Set<string>());
   setFiles((prev) => setAllFoldersExpanded(prev, false));
 }
 

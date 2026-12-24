@@ -14,15 +14,14 @@ import {
 import { previewStore } from './preview';
 import { historyStore } from './history';
 import { aiStore } from './ai';
-import { generateId } from '../utils/helpers';
 
 // State
 const [messages, setMessages] = createSignal<ChatMessage[]>([getWelcomeMessage()]);
 const [isProcessing, setIsProcessing] = createSignal(false);
 const [inputValue, setInputValue] = createSignal('');
-const [suggestions, setSuggestions] = createSignal<ChatSuggestion[]>(getSuggestions());
+const [suggestions] = createSignal<ChatSuggestion[]>(getSuggestions());
 const [awaitingConfirmation, setAwaitingConfirmation] = createSignal(false);
-const [pendingAction, setPendingAction] = createSignal<ParsedIntent | null>(null);
+const [, setPendingAction] = createSignal<ParsedIntent | null>(null);
 
 // Computed
 const lastMessage = createMemo(() => {
@@ -142,7 +141,6 @@ async function handleOrganizeIntent(intent: ParsedIntent): Promise<void> {
   }
 
   // Build response with preview info
-  const stats = previewStore.planStats();
   const groupedOps = previewStore.groupedOperations();
 
   let response = `I've analyzed your files and created an organization plan.\n\n`;

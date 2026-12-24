@@ -7,7 +7,6 @@ import type {
   OrganizationPlan,
   OrganizationConfig,
   OrganizationRule,
-  MoveOperation,
   FileNode,
 } from '../types';
 import {

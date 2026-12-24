@@ -37,7 +37,7 @@ export const ChatPanel: Component = () => {
 
   // Auto-scroll to bottom when new messages arrive
   createEffect(() => {
-    const _ = messages().length; // Track changes
+    void messages().length; // Track changes
     if (messagesContainerRef) {
       setTimeout(() => {
         messagesContainerRef!.scrollTop = messagesContainerRef!.scrollHeight;

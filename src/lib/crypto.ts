@@ -70,9 +70,6 @@ export async function sha256BlobChunked(
   blob: Blob,
   onProgress?: (progress: number) => void
 ): Promise<string> {
-  const chunkSize = 1024 * 1024; // 1MB chunks
-  const chunks = Math.ceil(blob.size / chunkSize);
-
   // We can't use streaming with Web Crypto API directly,
   // so we read the whole file and hash it
   // (For true streaming, would need a JS implementation of SHA256)

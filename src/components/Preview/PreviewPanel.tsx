@@ -5,7 +5,6 @@
 import { Component, Show, For, createMemo } from 'solid-js';
 import { previewStore, historyStore } from '../../stores';
 import { formatFileSize } from '../../utils/fileTypes';
-import { cn } from '../../utils/helpers';
 import {
   FolderIcon,
   FileIcon,

@@ -6,7 +6,7 @@ import { Component, Show, For, createMemo } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { FileNode } from '../../types';
 import { fileStore } from '../../stores';
-import { formatFileSize, formatDate } from '../../utils/fileTypes';
+import { formatFileSize } from '../../utils/fileTypes';
 import { cn } from '../../utils/helpers';
 import {
   FolderIcon,

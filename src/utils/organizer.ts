@@ -4,7 +4,6 @@
 
 import type {
   FileNode,
-  FileType,
   OrganizationRule,
   OrganizationConfig,
   OrganizationPlan,

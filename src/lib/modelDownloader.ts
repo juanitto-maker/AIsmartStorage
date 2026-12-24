@@ -5,8 +5,8 @@
  * Uses Cache API for persistent storage across app sessions.
  */
 
-import { getModel, type ModelInfo } from './modelRegistry';
-import { sha256Blob, verifyChecksum } from './crypto';
+import { getModel } from './modelRegistry';
+import { verifyChecksum } from './crypto';
 
 export interface DownloadProgress {
   modelId: string;
@@ -143,7 +143,7 @@ export async function downloadModel(
     }
 
     // Combine chunks into a single blob
-    const blob = new Blob(chunks, { type: 'application/octet-stream' });
+    const blob = new Blob(chunks as BlobPart[], { type: 'application/octet-stream' });
 
     // Verify size
     if (blob.size < model.size * 0.9) {
