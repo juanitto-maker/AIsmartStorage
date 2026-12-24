@@ -9,20 +9,20 @@ import {
   generateResponse,
   createMessage,
   getSuggestions,
+  countMatches,
   getWelcomeMessage,
 } from '../utils/chatEngine';
 import { previewStore } from './preview';
 import { historyStore } from './history';
-import { aiStore } from './ai';
-import { generateId } from '../utils/helpers';
+import { pluralize } from '../utils/helpers';
 
 // State
 const [messages, setMessages] = createSignal<ChatMessage[]>([getWelcomeMessage()]);
 const [isProcessing, setIsProcessing] = createSignal(false);
 const [inputValue, setInputValue] = createSignal('');
-const [suggestions, setSuggestions] = createSignal<ChatSuggestion[]>(getSuggestions());
+const [suggestions] = createSignal<ChatSuggestion[]>(getSuggestions());
 const [awaitingConfirmation, setAwaitingConfirmation] = createSignal(false);
-const [pendingAction, setPendingAction] = createSignal<ParsedIntent | null>(null);
+const [, setPendingAction] = createSignal<ParsedIntent | null>(null);
 
 // Computed
 const lastMessage = createMemo(() => {
@@ -99,28 +99,10 @@ async function handleIntent(intent: ParsedIntent): Promise<void> {
       break;
 
     default:
-      // For unknown intents, use real AI if available
-      await handleUnknownIntent(intent);
-  }
-}
-
-/**
- * Handle unknown intent using real AI
- */
-async function handleUnknownIntent(intent: ParsedIntent): Promise<void> {
-  // If AI is ready, use it for natural conversation
-  if (aiStore.isReady()) {
-    try {
-      const response = await aiStore.generateResponse(intent.rawText);
-      addAssistantMessage(response);
-    } catch (error) {
-      console.error('AI response error:', error);
-      // Fallback to pattern-based response
+      // Anything the app does not understand gets the fixed help card. No model
+      // call: a very small model guesses, and can claim it did things it cannot
+      // do. aiStore.generateResponse is deliberately not used here.
       addAssistantMessage(generateResponse(intent));
-    }
-  } else {
-    // Use pattern-based fallback
-    addAssistantMessage(generateResponse(intent));
   }
 }
 
@@ -135,27 +117,27 @@ async function handleOrganizeIntent(intent: ParsedIntent): Promise<void> {
 
   const plan = previewStore.currentPlan();
   if (!plan || plan.operations.length === 0) {
+    previewStore.cancelPreview();
     addAssistantMessage(
-      "I analyzed your files but didn't find any that need to be moved. Everything looks organized already!"
+      "There's nothing to preview: I didn't find any files that this rule would move."
     );
     return;
   }
 
   // Build response with preview info
-  const stats = previewStore.planStats();
   const groupedOps = previewStore.groupedOperations();
 
-  let response = `I've analyzed your files and created an organization plan.\n\n`;
+  let response = `Here is a **preview** of a new structure. Nothing on your device has been moved.\n\n`;
   response += `**Summary:**\n`;
-  response += `- ${plan.affectedFiles} files will be organized\n`;
-  response += `- ${plan.newFolders.length} folders will be created\n\n`;
-  response += `**New structure:**\n`;
+  response += `- ${plan.affectedFiles} ${pluralize(plan.affectedFiles, 'file')} would move\n`;
+  response += `- into ${plan.newFolders.length} ${pluralize(plan.newFolders.length, 'folder')}\n\n`;
+  response += `**Proposed structure:**\n`;
 
   for (const [folder, ops] of Object.entries(groupedOps)) {
-    response += `- **${folder}/** (${ops.length} files)\n`;
+    response += `- **${folder}/** (${ops.length} ${pluralize(ops.length, 'file')})\n`;
   }
 
-  response += `\nType "apply" to proceed or "cancel" to abort.`;
+  response += `\nSee it in Preview. Say "cancel" to close it.`;
 
   addAssistantMessage(response, intent);
   setAwaitingConfirmation(true);
@@ -163,42 +145,30 @@ async function handleOrganizeIntent(intent: ParsedIntent): Promise<void> {
 }
 
 /**
- * Handle apply intent
+ * Handle apply intent. Nothing can be applied yet, so say so: the app must
+ * never report a change that did not happen.
  */
 async function handleApplyIntent(): Promise<void> {
   if (!previewStore.hasChanges()) {
     addAssistantMessage(
-      "There's no pending organization plan to apply. Try saying 'organize by type' first."
+      'There is no preview open, and this version cannot move files yet: it only previews a new structure. Try "organize by type".'
     );
     return;
   }
 
-  addAssistantMessage("Applying changes...");
-
-  const success = await previewStore.applyPlan();
-
-  if (success) {
-    addAssistantMessage(
-      "Done! Your files have been organized. You can undo this change anytime by saying 'undo'."
-    );
-  } else {
-    addAssistantMessage(
-      "Something went wrong while applying the changes. Please try again."
-    );
-  }
-
-  setAwaitingConfirmation(false);
-  setPendingAction(null);
+  addAssistantMessage(
+    'I can\'t apply this: moving files is not built yet, so nothing on your device has changed. The proposed structure stays in Preview. Say "cancel" to close it.'
+  );
 }
 
 /**
  * Handle cancel intent
  */
 function handleCancelIntent(): void {
-  if (awaitingConfirmation()) {
+  if (previewStore.currentPlan()) {
     previewStore.cancelPreview();
     addAssistantMessage(
-      "No problem, I've cancelled the organization plan. What else can I help you with?"
+      "I've closed the preview. Nothing on your device was changed."
     );
     setAwaitingConfirmation(false);
     setPendingAction(null);
@@ -210,37 +180,18 @@ function handleCancelIntent(): void {
 }
 
 /**
- * Handle undo intent
+ * Handle undo intent. No file is ever moved, so there is nothing to undo.
  */
 async function handleUndoIntent(): Promise<void> {
-  if (!historyStore.canUndo()) {
-    addAssistantMessage(
-      "There's nothing to undo. Your file history is empty."
-    );
-    return;
+  let response =
+    "There's nothing to undo: this app never moves, renames or deletes files, so everything is where it was.";
+
+  // Older versions reported plans as "applied" and saved them in history
+  if (historyStore.history().length > 0) {
+    response += ' Plans that an older version marked as applied did not move anything either.';
   }
 
-  const lastBatch = historyStore.lastBatch();
-  if (!lastBatch) {
-    addAssistantMessage("No recent changes to undo.");
-    return;
-  }
-
-  addAssistantMessage(
-    `Undoing "${lastBatch.name}"...`
-  );
-
-  const success = await historyStore.undoLast();
-
-  if (success) {
-    addAssistantMessage(
-      `Done! I've reverted "${lastBatch.name}". Your files are back to their original locations.`
-    );
-  } else {
-    addAssistantMessage(
-      "Something went wrong while undoing. Please try again."
-    );
-  }
+  addAssistantMessage(response);
 }
 
 /**
@@ -259,24 +210,15 @@ async function handleSearchIntent(intent: ParsedIntent): Promise<void> {
 
   // Add note about results
   setTimeout(() => {
-    const visibleFiles = fileStore.visibleFiles();
-    const count = countFiles(visibleFiles);
+    // The filtered tree also holds the folders around each hit: count names
+    const count = countMatches(fileStore.visibleFiles(), query);
 
     addAssistantMessage(
-      `Found ${count} matching items. Check the file browser on the left to see the results.`
+      count === 0
+        ? 'Nothing matched that name.'
+        : `Found ${count} matching ${pluralize(count, 'item')}. See ${count === 1 ? 'it' : 'them'} in Files.`
     );
   }, 500);
-}
-
-function countFiles(nodes: any[]): number {
-  let count = 0;
-  for (const node of nodes) {
-    count++;
-    if (node.children) {
-      count += countFiles(node.children);
-    }
-  }
-  return count;
 }
 
 /**

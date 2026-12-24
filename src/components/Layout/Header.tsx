@@ -18,7 +18,7 @@ export const Header: Component = () => {
             Smart Storage AI
           </h1>
           <p class="text-xs text-dark-500 leading-tight">
-            Privacy-first file organizer
+            File organizer prototype
           </p>
         </div>
       </div>
@@ -26,9 +26,9 @@ export const Header: Component = () => {
       {/* Center: Privacy badge */}
       <div class="hidden md:flex items-center gap-2 px-3 py-1.5 bg-dark-800 rounded-full border border-dark-700">
         <span class="w-2 h-2 bg-accent-success rounded-full animate-pulse" />
-        <span class="text-xs text-dark-300">100% Local</span>
+        <span class="text-xs text-dark-300">On your device</span>
         <span class="text-xs text-dark-500">|</span>
-        <span class="text-xs text-dark-300">Zero Network</span>
+        <span class="text-xs text-dark-300">Preview only</span>
       </div>
 
       {/* Right: Actions */}

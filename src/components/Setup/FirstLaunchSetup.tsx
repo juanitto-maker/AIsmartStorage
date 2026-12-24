@@ -42,12 +42,14 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
 
     try {
       // Download SmolLM2 (required for AI features)
+      let failure = 'Download failed';
       const success = await downloadModel('smollm2-135m', (p) => {
         setProgress(p);
+        if (p.error) failure = `Download failed: ${p.error}`;
       });
 
       if (!success) {
-        throw new Error('Download failed');
+        throw new Error(failure);
       }
 
       // Mark setup as complete
@@ -82,29 +84,29 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
             <div class="text-4xl mb-2">🎉</div>
             <h1 class="text-2xl font-bold mb-1">Smart Storage AI</h1>
             <p class="text-dark-400 text-sm mb-4">
-              Privacy-first file organizer powered by local AI
+              A file organizer prototype that runs on your device
             </p>
 
             <div class="features mb-4 text-left space-y-2">
               <div class="flex items-center gap-2">
                 <span class="text-lg">💬</span>
                 <div>
-                  <span class="font-semibold text-sm">AI Chat</span>
-                  <span class="text-xs text-dark-400 ml-1">– Natural language file organization</span>
+                  <span class="font-semibold text-sm">Chat commands</span>
+                  <span class="text-xs text-dark-400 ml-1">– Such as "organize by type"</span>
                 </div>
               </div>
               <div class="flex items-center gap-2">
                 <span class="text-lg">🔒</span>
                 <div>
-                  <span class="font-semibold text-sm">100% Private</span>
-                  <span class="text-xs text-dark-400 ml-1">– All processing on your device</span>
+                  <span class="font-semibold text-sm">On your device</span>
+                  <span class="text-xs text-dark-400 ml-1">– Your files are not uploaded</span>
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <span class="text-lg">⚡</span>
+                <span class="text-lg">👁️</span>
                 <div>
-                  <span class="font-semibold text-sm">Fast & Offline</span>
-                  <span class="text-xs text-dark-400 ml-1">– Works without internet</span>
+                  <span class="font-semibold text-sm">Preview only</span>
+                  <span class="text-xs text-dark-400 ml-1">– Nothing is moved or deleted</span>
                 </div>
               </div>
             </div>
@@ -112,7 +114,8 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
             <div class="setup-info mb-4 p-3 bg-dark-700 rounded-lg text-left">
               <h3 class="font-semibold text-sm mb-1">Quick Setup</h3>
               <p class="text-xs text-dark-400 mb-2">
-                Download the AI assistant for smart file organization:
+                Optional: a small language model from Hugging Face. The chat commands work
+                without it, and this version does not use it yet.
               </p>
               <div class="flex items-center justify-between text-xs">
                 <span>{modelInfo.name}</span>
@@ -137,12 +140,12 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
                 onClick={skipSetup}
                 class="w-full btn btn-secondary py-1.5 text-sm"
               >
-                Skip (AI features disabled)
+                Skip
               </button>
             </div>
 
             <p class="text-xs text-dark-500 mt-3">
-              One-time download. Models cached for offline use.
+              One-time download, kept on your device.
             </p>
           </div>
         </Show>
@@ -151,7 +154,7 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
         <Show when={step() === 'downloading'}>
           <div class="text-center">
             <div class="text-4xl mb-2 animate-pulse">📥</div>
-            <h2 class="text-xl font-bold mb-1">Setting Up AI...</h2>
+            <h2 class="text-xl font-bold mb-1">Downloading the model...</h2>
             <p class="text-dark-400 text-sm mb-4">
               Downloading {modelInfo.name} ({modelInfo.sizeHuman})
             </p>
@@ -208,15 +211,15 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
                 onClick={skipSetup}
                 class="text-xs text-dark-500 hover:text-dark-400 mt-2"
               >
-                Skip and use manual organization
+                Continue without waiting
               </button>
             </Show>
 
             <div class="tips mt-4 p-3 bg-dark-700 rounded-lg text-left">
               <h4 class="text-xs font-semibold mb-1">While you wait...</h4>
               <ul class="text-xs text-dark-400 space-y-0.5">
-                <li>• One-time download, cached for offline use</li>
-                <li>• More AI modules available later in Settings</li>
+                <li>• One-time download, kept on your device</li>
+                <li>• Your files stay where they are: the app only previews</li>
               </ul>
             </div>
           </div>
@@ -228,7 +231,7 @@ export const FirstLaunchSetup: Component<{ onComplete: () => void }> = (props) =
             <div class="text-4xl mb-2 animate-bounce">✅</div>
             <h2 class="text-xl font-bold mb-1">All Set!</h2>
             <p class="text-dark-400 text-sm mb-4">
-              Your AI assistant is ready to organize your files
+              The model is saved on your device
             </p>
 
             <button

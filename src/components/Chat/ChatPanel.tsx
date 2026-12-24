@@ -37,7 +37,7 @@ export const ChatPanel: Component = () => {
 
   // Auto-scroll to bottom when new messages arrive
   createEffect(() => {
-    const _ = messages().length; // Track changes
+    void messages().length; // Track changes
     if (messagesContainerRef) {
       setTimeout(() => {
         messagesContainerRef!.scrollTop = messagesContainerRef!.scrollHeight;
@@ -63,7 +63,7 @@ export const ChatPanel: Component = () => {
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <MessageCircleIcon size={20} class="text-accent-info" />
-            <h2 class="text-sm font-semibold text-dark-100">AI Assistant</h2>
+            <h2 class="text-sm font-semibold text-dark-100">Assistant</h2>
             <span
               class={`px-2 py-0.5 text-xs rounded-full ${aiStore.statusBadgeClass()}`}
               onClick={() => aiStore.needsDownload() && setShowDownloadDialog(true)}
@@ -121,14 +121,15 @@ export const ChatPanel: Component = () => {
               </div>
               <div>
                 <h3 class="text-lg font-semibold text-dark-100">Download AI Model</h3>
-                <p class="text-sm text-dark-400">Required for local AI assistance</p>
+                <p class="text-sm text-dark-400">Optional: the chat commands work without it</p>
               </div>
             </div>
 
             <div class="mb-4">
               <p class="text-sm text-dark-300 mb-3">
-                Smart Storage AI needs to download a small language model (~92MB) to provide
-                intelligent file organization suggestions. This only happens once.
+                This downloads a small language model (~101 MB) from Hugging Face, once, and
+                checks it against its checksum. This version does not use the model yet: the
+                chat answers fixed commands.
               </p>
 
               <div class="bg-dark-900 rounded-lg p-3 text-xs text-dark-400">
@@ -138,11 +139,11 @@ export const ChatPanel: Component = () => {
                 </div>
                 <div class="flex justify-between mb-1">
                   <span>Size:</span>
-                  <span class="text-dark-200">~92 MB</span>
+                  <span class="text-dark-200">~101 MB</span>
                 </div>
                 <div class="flex justify-between">
                   <span>Privacy:</span>
-                  <span class="text-accent-success">100% Local</span>
+                  <span class="text-accent-success">Runs on your device</span>
                 </div>
               </div>
             </div>
@@ -169,7 +170,8 @@ export const ChatPanel: Component = () => {
               </div>
             </Show>
 
-            <Show when={aiStore.hasError()}>
+            {/* A failed download, or a model file that did not pass its checksum */}
+            <Show when={aiStore.hasError() || (aiStore.needsDownload() && aiStore.status().message)}>
               <div class="mb-4 p-3 bg-accent-danger/10 border border-accent-danger/30 rounded-lg">
                 <p class="text-sm text-accent-danger">
                   {aiStore.status().message || 'Download failed. Please try again.'}

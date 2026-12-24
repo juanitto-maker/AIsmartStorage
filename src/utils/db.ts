@@ -3,8 +3,7 @@
 // In Tauri, this would be replaced with SQLite
 // ============================================================================
 
-import type { FileNode, HistoryBatch, HistoryEntry, UserPreferences } from '../types';
-import { generateId } from './helpers';
+import type { FileNode, HistoryBatch, UserPreferences } from '../types';
 
 const DB_NAME = 'SmartStorageAI';
 const DB_VERSION = 1;

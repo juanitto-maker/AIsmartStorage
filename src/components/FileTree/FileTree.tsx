@@ -117,7 +117,7 @@ export const FileTree: Component = () => {
           fallback={
             <div class="flex flex-col items-center justify-center h-full text-dark-500 text-sm">
               <FolderIcon size={48} class="mb-3 opacity-50" />
-              <p>No files found</p>
+              <p>{fileStore.scanError() ? 'Files could not be read' : 'No files found'}</p>
               <Show when={searchQuery()}>
                 <button
                   onClick={handleClearSearch}

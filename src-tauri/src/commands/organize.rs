@@ -53,10 +53,13 @@ pub async fn generate_plan(config: OrganizationConfig) -> Result<OrganizationPla
 }
 
 /// Apply an organization plan
+///
+/// Not built yet. It returns an error on purpose: reporting success while no
+/// file is moved would mislead the user. See docs/FILE-OPS-PLAN.md.
 #[tauri::command]
 pub async fn apply_plan(plan_id: String) -> Result<(), String> {
-    // This would apply the plan by moving files
-    // For now, just return success
-    println!("Applying plan: {}", plan_id);
-    Ok(())
+    Err(format!(
+        "Plan {} was not applied: moving files is not built yet. Nothing on disk has changed.",
+        plan_id
+    ))
 }

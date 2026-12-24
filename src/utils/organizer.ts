@@ -4,7 +4,6 @@
 
 import type {
   FileNode,
-  FileType,
   OrganizationRule,
   OrganizationConfig,
   OrganizationPlan,
@@ -57,6 +56,15 @@ export function generateOrganizationPlan(
     });
   }
 
+  const ruleNames: Record<OrganizationRule, string> = {
+    byType: 'Organize by type',
+    byDate: 'Organize by date',
+    bySize: 'Organize by size',
+    byExtension: 'Organize by extension',
+    flatten: 'Flatten folders',
+    custom: 'Custom organization',
+  };
+
   const ruleDescriptions: Record<OrganizationRule, string> = {
     byType: 'Organize files into folders by their type (Documents, Images, etc.)',
     byDate: 'Organize files into Year/Month folders based on modification date',
@@ -68,7 +76,7 @@ export function generateOrganizationPlan(
 
   return {
     id: generateId(),
-    name: `Organize by ${config.rule}`,
+    name: ruleNames[config.rule],
     description: ruleDescriptions[config.rule],
     rule: config.rule,
     operations,

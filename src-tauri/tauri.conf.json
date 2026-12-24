@@ -23,7 +23,8 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' blob: ipc: http://ipc.localhost https://huggingface.co https://*.huggingface.co https://*.hf.co; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'",
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {
@@ -37,8 +38,8 @@
       "icons/icon.ico"
     ],
     "category": "Utility",
-    "shortDescription": "Privacy-first AI file organizer",
-    "longDescription": "Smart Storage AI is a privacy-first, fully local file organization app powered by tiny AI models. Zero network calls, 100% on-device.",
+    "shortDescription": "File organizer prototype",
+    "longDescription": "Smart Storage AI is a prototype file organizer: it previews a new folder structure and moves nothing. Your files are not uploaded. The network is used for an optional model download and for fonts.",
     "copyright": "Copyright 2024 Smart Storage AI Contributors",
     "publisher": "Smart Storage AI",
     "android": {

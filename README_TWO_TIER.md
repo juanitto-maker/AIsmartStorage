@@ -1,5 +1,7 @@
 # ✅ YES! Ready to Build & Test!
 
+> **Status note, December 2026:** this is an older working note and claims more than the app does. No file is ever moved (the app only previews a new structure), and the OCR, audio and vision modules are not built. The [README](README.md) says what works today.
+
 ## 🎉 Two-Tier Architecture - COMPLETE & READY
 
 All implementation is **done** and the APK is ready to build and test!

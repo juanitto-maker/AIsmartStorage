@@ -12,7 +12,7 @@ rust-version = "1.70"
 tauri-build = { version = "2.0", features = [] }
 
 [dependencies]
-tauri = { version = "2.0", features = ["shell-open"] }
+tauri = { version = "2.0", features = [] }
 tauri-plugin-shell = "2.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -31,6 +31,8 @@ llama-cpp-2 = "0.1"
 # HTTP client for model download
 reqwest = { version = "0.12", features = ["stream", "rustls-tls"], default-features = false }
 futures-util = "0.3"
+# Checksum of the downloaded model
+sha2 = "0.10"
 
 # Async synchronization
 parking_lot = "0.12"

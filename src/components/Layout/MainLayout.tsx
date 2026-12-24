@@ -8,6 +8,7 @@ import { FileTree } from '../FileTree';
 import { PreviewPanel } from '../Preview';
 import { ChatPanel } from '../Chat';
 import { FolderIcon, LayoutIcon, MessageCircleIcon } from '../Common/Icons';
+import { fileStore } from '../../stores';
 import { cn } from '../../utils/helpers';
 
 type MobileTab = 'files' | 'preview' | 'chat';
@@ -142,6 +143,17 @@ export const MainLayout: Component = () => {
     <div class="h-screen flex flex-col bg-dark-950 overflow-hidden">
       {/* Header */}
       <Header />
+
+      {/* Say when the tree is not the user's own files, or could not be read */}
+      <Show when={fileStore.source() === 'demo' || fileStore.scanError()}>
+        <div
+          role="status"
+          class="flex-shrink-0 px-3 py-2 text-xs text-center text-accent-warning bg-accent-warning/10 border-b border-accent-warning/30"
+        >
+          {fileStore.scanError() ??
+            'Demo files: these are made-up samples, not the files on this device.'}
+        </div>
+      </Show>
 
       {/* Main content area */}
       <div class="flex-1 flex overflow-hidden">

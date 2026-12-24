@@ -7,7 +7,14 @@
 import { createSignal } from 'solid-js';
 import type { AiStatus, DownloadProgress } from '../types';
 import { getModel } from '../lib/modelRegistry';
-import { isModelInstalled, downloadModel as downloaderDownloadModel } from '../lib/modelDownloader';
+import {
+  isModelInstalled,
+  isModelCached,
+  getModelBlob,
+  assertModelChecksum,
+  ModelChecksumError,
+  downloadModel as downloaderDownloadModel,
+} from '../lib/modelDownloader';
 
 // Model configuration
 const MODEL_ID = 'smollm2-135m';
@@ -149,13 +156,9 @@ async function checkModelDownloaded(): Promise<boolean> {
     if (!isModelInstalled(MODEL_ID)) {
       return false;
     }
-    // Also verify the model actually exists in Cache API
-    if ('caches' in window) {
-      const cache = await caches.open(MODEL_STORAGE_KEY);
-      const response = await cache.match(MODEL_URL);
-      if (response) {
-        return true;
-      }
+    // Also check the file is really in the Cache API (it is verified on load)
+    if ('caches' in window && (await isModelCached(MODEL_ID))) {
+      return true;
     }
     // localStorage says installed but cache is empty - stale flag
     console.warn('Model marked as installed but not found in cache, clearing stale flag');
@@ -253,18 +256,28 @@ async function createWllamaInstance(): Promise<any> {
 
 // Load wllama model from cache
 async function loadWllamaModel(): Promise<void> {
+  let modelBlob: Blob | null;
   try {
-    // Get model from cache
-    const cache = await caches.open(MODEL_STORAGE_KEY);
-    const response = await cache.match(MODEL_URL);
+    // Checked against its checksum before anything is loaded
+    modelBlob = await getModelBlob(MODEL_ID);
+  } catch (error) {
+    console.error('Model not loaded:', error);
+    const message = error instanceof Error ? error.message : String(error);
+    setStatus(
+      error instanceof ModelChecksumError
+        ? { type: 'not_downloaded', message }
+        : { type: 'error', message: `Could not check the model: ${message}` }
+    );
+    return;
+  }
 
-    if (!response) {
-      console.warn('Model not found in cache despite flag');
-      setStatus({ type: 'not_downloaded' });
-      return;
-    }
+  if (!modelBlob) {
+    console.warn('Model not found in cache despite flag');
+    setStatus({ type: 'not_downloaded' });
+    return;
+  }
 
-    const modelBlob = await response.blob();
+  try {
     console.log(`Loading model from cache: ${(modelBlob.size / 1024 / 1024).toFixed(1)}MB`);
 
     // Initialize wllama with local WASM files
@@ -282,41 +295,30 @@ async function loadWllamaModel(): Promise<void> {
   } catch (error) {
     console.error('Failed to load wllama model:', error);
     // Try alternative loading method
-    await loadWllamaModelAlternative();
+    await loadWllamaModelAlternative(modelBlob);
   }
 }
 
-// Alternative model loading using object URL
-async function loadWllamaModelAlternative(): Promise<void> {
+// Alternative model loading using object URL (the blob is already verified)
+async function loadWllamaModelAlternative(blob: Blob): Promise<void> {
   try {
     wllamaInstance = await createWllamaInstance();
 
-    // Load directly from cache via object URL
-    const cache = await caches.open(MODEL_STORAGE_KEY);
-    const response = await cache.match(MODEL_URL);
+    const url = URL.createObjectURL(blob);
+    console.log(`Loading model via URL: ${(blob.size / 1024 / 1024).toFixed(1)}MB`);
 
-    if (response) {
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      console.log(`Loading model via URL: ${(blob.size / 1024 / 1024).toFixed(1)}MB`);
-
-      try {
-        await wllamaInstance.loadModelFromUrl(url, {
-          n_ctx: 2048,
-          n_threads: 2,
-        });
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-
-      modelLoaded = true;
-      setStatus({ type: 'ready' });
-      console.log('AI model loaded via alternative method');
-    } else {
-      // Model genuinely not in cache - not an error, just needs download
-      console.warn('Model not in cache, download required');
-      setStatus({ type: 'not_downloaded' });
+    try {
+      await wllamaInstance.loadModelFromUrl(url, {
+        n_ctx: 2048,
+        n_threads: 2,
+      });
+    } finally {
+      URL.revokeObjectURL(url);
     }
+
+    modelLoaded = true;
+    setStatus({ type: 'ready' });
+    console.log('AI model loaded via alternative method');
   } catch (error) {
     console.error('Alternative loading also failed:', error);
     setStatus({
@@ -364,10 +366,8 @@ async function loadEmbeddedModel(): Promise<void> {
     const modelBlob = await modelResponse.blob();
     console.log(`Embedded model size: ${(modelBlob.size / 1024 / 1024).toFixed(1)}MB from ${successPath}`);
 
-    // Verify the model size (should be ~92MB for SmolLM2-135M-Instruct-Q4_K_M)
-    if (modelBlob.size < 50 * 1024 * 1024) {
-      throw new Error(`Embedded model file appears corrupted (size: ${modelBlob.size} bytes, expected >50MB)`);
-    }
+    // A file packed into the app is checked like a downloaded one
+    await assertModelChecksum(MODEL_INFO, modelBlob);
 
     console.log('Model loaded into memory, initializing wllama...');
 
@@ -422,7 +422,9 @@ async function downloadModel(): Promise<boolean> {
   try {
     setStatus({ type: 'downloading', progress: 0 });
 
+    let failure = 'Download failed';
     const success = await downloaderDownloadModel(MODEL_ID, (progress) => {
+      if (progress.error) failure = `Download failed: ${progress.error}`;
       setStatus({ type: 'downloading', progress: progress.progress });
       setDownloadProgress({
         downloaded: progress.downloaded,
@@ -432,7 +434,7 @@ async function downloadModel(): Promise<boolean> {
     });
 
     if (!success) {
-      throw new Error('Download failed');
+      throw new Error(failure);
     }
 
     // Load the model
@@ -442,7 +444,10 @@ async function downloadModel(): Promise<boolean> {
     return true;
   } catch (error) {
     console.error('Web download error:', error);
-    setStatus({ type: 'error', message: String(error) });
+    setStatus({
+      type: 'error',
+      message: error instanceof Error ? error.message : String(error),
+    });
     return false;
   }
 }
@@ -507,7 +512,7 @@ function getModelInfo() {
     name: 'SmolLM2-135M-Instruct',
     size: `${MODEL_SIZE_MB}MB`,
     url: MODEL_URL,
-    description: '100% local processing - no data leaves your device',
+    description: 'Runs on your device; your files are not uploaded',
     embedded: embeddedModelAvailable,
   };
 }

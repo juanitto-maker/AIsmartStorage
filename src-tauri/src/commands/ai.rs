@@ -2,16 +2,19 @@
 // AI Module - Model download and inference using llama.cpp
 // ============================================================================
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use parking_lot::RwLock;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::AsyncWriteExt;
 
-// Model configuration
-const MODEL_URL: &str = "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf";
+// Model configuration: pinned to one revision, with its SHA-256.
+// src/lib/modelRegistry.ts pins the same two values.
+const MODEL_URL: &str = "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/f0a2b81d63eb57be0e90e82e327e03a7fc66a7dc/SmolLM2-135M-Instruct-Q4_K_M.gguf";
+const MODEL_SHA256: &str = "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d";
 const MODEL_FILENAME: &str = "SmolLM2-135M-Instruct-Q4_K_M.gguf";
 
 // AI Status enum
@@ -75,6 +78,16 @@ fn get_model_dir(app: &AppHandle) -> Result<PathBuf, String> {
 fn get_model_path(app: &AppHandle) -> Result<PathBuf, String> {
     let model_dir = get_model_dir(app)?;
     Ok(model_dir.join(MODEL_FILENAME))
+}
+
+/// Whether the file at `path` is exactly the pinned model
+fn model_matches(path: &Path) -> Result<bool, String> {
+    let mut file = std::fs::File::open(path)
+        .map_err(|e| format!("Failed to open model: {}", e))?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher)
+        .map_err(|e| format!("Failed to read model: {}", e))?;
+    Ok(format!("{:x}", hasher.finalize()) == MODEL_SHA256)
 }
 
 /// Check if model is already downloaded
@@ -191,6 +204,20 @@ pub async fn download_model(app: AppHandle) -> Result<(), String> {
     file.flush().await.map_err(|e| format!("Failed to flush file: {}", e))?;
     drop(file);
 
+    // Keep the file only if it is the pinned one
+    let check_path = temp_path.clone();
+    let matches = tokio::task::spawn_blocking(move || model_matches(&check_path))
+        .await
+        .map_err(|e| format!("Task error: {}", e))??;
+    if !matches {
+        let _ = tokio::fs::remove_file(&temp_path).await;
+        let error_msg = "The downloaded model does not match its checksum".to_string();
+        let mut state = AI_STATE.write();
+        state.status = AiStatus::Error { message: error_msg.clone() };
+        let _ = app.emit("ai-status", state.status.clone());
+        return Err(error_msg);
+    }
+
     // Rename temp file to final path
     tokio::fs::rename(&temp_path, &model_path)
         .await
@@ -239,7 +266,13 @@ pub async fn load_model(app: AppHandle) -> Result<(), String> {
 
     // Load model in a blocking task
     let model_path_clone = model_path.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        // Never load a file that is not the pinned model
+        if !model_matches(&model_path_clone)? {
+            let _ = std::fs::remove_file(&model_path_clone);
+            return Err("The model file did not match its checksum and was removed".to_string());
+        }
+
         // Initialize llama backend
         let backend = llama_cpp_2::llama_backend::LlamaBackend::init()
             .map_err(|e| format!("Failed to initialize llama backend: {}", e))?;

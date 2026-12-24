@@ -3,17 +3,14 @@
 // ============================================================================
 
 import { Component, Show, For, createMemo } from 'solid-js';
-import { previewStore, historyStore } from '../../stores';
+import { previewStore } from '../../stores';
 import { formatFileSize } from '../../utils/fileTypes';
-import { cn } from '../../utils/helpers';
 import {
   FolderIcon,
   FileIcon,
   ChevronRightIcon,
   ChevronDownIcon,
-  CheckIcon,
   XIcon,
-  UndoIcon,
   ArrowRightIcon,
   LayoutIcon,
 } from '../Common/Icons';
@@ -23,42 +20,20 @@ export const PreviewPanel: Component = () => {
   const plan = () => previewStore.currentPlan();
   const stats = () => previewStore.planStats();
   const groupedOps = () => previewStore.groupedOperations();
-  const isApplying = () => previewStore.isApplying();
   const isVisible = () => previewStore.isPreviewVisible();
   const expandedFolders = () => previewStore.expandedPreviewFolders();
-
-  const handleApply = async () => {
-    await previewStore.applyPlan();
-  };
 
   const handleCancel = () => {
     previewStore.cancelPreview();
   };
 
-  const handleUndo = async () => {
-    await historyStore.undoLast();
-  };
-
-  const canUndo = () => historyStore.canUndo();
-
   return (
     <div class="flex flex-col h-full bg-dark-900">
       {/* Header */}
       <div class="flex-shrink-0 p-3 border-b border-dark-700">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <LayoutIcon size={20} class="text-accent-secondary" />
-            <h2 class="text-sm font-semibold text-dark-100">Preview</h2>
-          </div>
-          <Show when={canUndo()}>
-            <button
-              onClick={handleUndo}
-              class="flex items-center gap-1 px-2 py-1 text-xs text-dark-400 hover:text-dark-200 hover:bg-dark-700 rounded transition-colors"
-            >
-              <UndoIcon size={14} />
-              Undo
-            </button>
-          </Show>
+        <div class="flex items-center gap-2">
+          <LayoutIcon size={20} class="text-accent-secondary" />
+          <h2 class="text-sm font-semibold text-dark-100">Preview</h2>
         </div>
       </div>
 
@@ -83,7 +58,7 @@ export const PreviewPanel: Component = () => {
               </span>
               <span class="flex items-center gap-1">
                 <FolderIcon size={14} />
-                {plan()?.newFolders.length} new folders
+                {plan()?.newFolders.length} proposed folders
               </span>
               <Show when={stats()}>
                 <span>{formatFileSize(stats()!.totalSize)}</span>
@@ -107,39 +82,20 @@ export const PreviewPanel: Component = () => {
         </Show>
       </div>
 
-      {/* Action buttons */}
-      <Show when={isVisible() && plan() && plan()!.status === 'preview'}>
+      {/* Footer: says plainly that this is only a preview */}
+      <Show when={isVisible() && plan()}>
         <div class="flex-shrink-0 p-3 border-t border-dark-700 bg-dark-850">
-          <div class="flex gap-2">
-            <button
-              onClick={handleCancel}
-              disabled={isApplying()}
-              class="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-dark-700 hover:bg-dark-600 text-dark-200 rounded-lg transition-colors disabled:opacity-50"
-            >
-              <XIcon size={16} />
-              Cancel
-            </button>
-            <button
-              onClick={handleApply}
-              disabled={isApplying()}
-              class="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-accent-primary hover:bg-accent-primary/90 text-white rounded-lg transition-colors disabled:opacity-50"
-            >
-              <Show when={!isApplying()} fallback={<LoadingSpinner />}>
-                <CheckIcon size={16} />
-              </Show>
-              {isApplying() ? 'Applying...' : 'Apply Changes'}
-            </button>
-          </div>
-        </div>
-      </Show>
-
-      {/* Applied state */}
-      <Show when={plan()?.status === 'applied'}>
-        <div class="flex-shrink-0 p-3 border-t border-dark-700 bg-accent-success/10">
-          <div class="flex items-center justify-center gap-2 text-accent-success text-sm">
-            <CheckIcon size={18} />
-            Changes applied successfully!
-          </div>
+          <p class="mb-2 text-xs text-center text-accent-warning">
+            Preview only. Nothing on your device has been moved, renamed or
+            deleted: this version cannot move files yet.
+          </p>
+          <button
+            onClick={handleCancel}
+            class="w-full flex items-center justify-center gap-2 px-4 py-2 bg-dark-700 hover:bg-dark-600 text-dark-200 rounded-lg transition-colors"
+          >
+            <XIcon size={16} />
+            Close preview
+          </button>
         </div>
       </Show>
     </div>
@@ -242,27 +198,3 @@ const FileItem: Component<FileItemProps> = (props) => {
     </div>
   );
 };
-
-// Loading spinner
-const LoadingSpinner: Component = () => (
-  <svg
-    class="animate-spin h-4 w-4 text-white"
-    xmlns="http://www.w3.org/2000/svg"
-    fill="none"
-    viewBox="0 0 24 24"
-  >
-    <circle
-      class="opacity-25"
-      cx="12"
-      cy="12"
-      r="10"
-      stroke="currentColor"
-      stroke-width="4"
-    />
-    <path
-      class="opacity-75"
-      fill="currentColor"
-      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-    />
-  </svg>
-);

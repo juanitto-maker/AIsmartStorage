@@ -34,9 +34,13 @@ pub async fn get_history() -> Result<Vec<HistoryBatch>, String> {
 }
 
 /// Undo a specific batch
+///
+/// Not built yet. It returns an error on purpose: no file operation exists, so
+/// there is nothing that could be reversed. See docs/FILE-OPS-PLAN.md.
 #[tauri::command]
 pub async fn undo_batch(batch_id: String) -> Result<(), String> {
-    // This would reverse the operations in the batch
-    println!("Undoing batch: {}", batch_id);
-    Ok(())
+    Err(format!(
+        "Batch {} was not undone: moving files is not built yet. Nothing on disk has changed.",
+        batch_id
+    ))
 }

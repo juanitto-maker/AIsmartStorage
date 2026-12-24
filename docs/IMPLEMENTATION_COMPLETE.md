@@ -1,5 +1,7 @@
 # Two-Tier Architecture Implementation - COMPLETE! 🎉
 
+> **Status note, December 2026:** this is an older working note and claims more than the app does. No file is ever moved (the app only previews a new structure), and the OCR, audio and vision modules are not built. The [README](../README.md) says what works today.
+
 ## ✅ What Was Built
 
 ### Complete AI Model Management System
