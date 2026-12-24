@@ -6,10 +6,14 @@ import { createSignal, createMemo } from 'solid-js';
 import type { FileNode, FileStats } from '../types';
 import { generateDemoFiles, getFileStats, findFileByPath } from '../utils/demoData';
 import { isNativePlatform, scanCommonDirectories } from '../utils/fileScanner';
+import { loadFileTree, type FileSource } from '../utils/fileSource';
 
 // Initialize with empty array - will be populated after permission check
 const [files, setFiles] = createSignal<FileNode[]>([]);
 const [isLoading, setIsLoading] = createSignal(false);
+// Whether the tree shows the device's files or made-up samples
+const [source, setSource] = createSignal<FileSource>('device');
+const [scanError, setScanError] = createSignal<string | null>(null);
 const [scanProgress, setScanProgress] = createSignal({ current: 0, total: 0 });
 const [currentPath, setCurrentPath] = createSignal<string>('/');
 const [selectedFiles, setSelectedFiles] = createSignal<Set<string>>(new Set());
@@ -218,20 +222,17 @@ async function initializeFiles(): Promise<void> {
   setIsLoading(true);
 
   try {
-    if (isNativePlatform()) {
-      // Scan real device storage
-      const scannedFiles = await scanCommonDirectories((current, total) => {
-        setScanProgress({ current, total });
-      });
-      setFiles(scannedFiles);
-    } else {
-      // Use demo data for web
-      setFiles(generateDemoFiles());
-    }
-  } catch (error) {
-    console.error('Failed to initialize files:', error);
-    // Fallback to demo data on error
-    setFiles(generateDemoFiles());
+    const load = await loadFileTree(
+      isNativePlatform(),
+      () =>
+        scanCommonDirectories((current, total) => {
+          setScanProgress({ current, total });
+        }),
+      generateDemoFiles
+    );
+    setSource(load.source);
+    setScanError(load.error);
+    setFiles(load.files);
   } finally {
     setIsLoading(false);
   }
@@ -259,6 +260,8 @@ export const fileStore = {
   searchQuery,
   isLoading,
   scanProgress,
+  source,
+  scanError,
 
   // Computed
   stats,

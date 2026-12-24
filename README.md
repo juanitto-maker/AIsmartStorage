@@ -32,7 +32,7 @@ operations are planned in [docs/FILE-OPS-PLAN.md](docs/FILE-OPS-PLAN.md).
 | 👁️ **Preview** | Shows the proposed folders. There is no Apply or Undo yet |
 | 🔎 **Search** | By file name only |
 | 📊 **Storage summary** | Counts and sizes by file type |
-| 📱 **Platforms** | Android (Capacitor). The web build shows sample files, not yours |
+| 📱 **Platforms** | Android (Capacitor). The web build shows sample files, marked as demo files |
 | 🪶 **Size** | APK about 6 MB; an optional language model about 100 MB |
 
 **Not built:** moving files and undo, reading what is inside files (PDF, DOCX, images, audio),
@@ -133,7 +133,7 @@ Your message
     ↓
 Command matcher (rules in src/utils/chatEngine.ts)
     ↓
-File scanner (Android: the folders above; web and desktop: sample files)
+File scanner (Android: the folders above; web and desktop: sample files, marked as such)
     ↓
 Organizer rules (type, date, size, extension)
     ↓

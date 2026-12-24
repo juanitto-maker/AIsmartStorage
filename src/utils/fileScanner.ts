@@ -223,6 +223,7 @@ export async function scanCommonDirectories(
   ];
 
   const allFiles: FileNode[] = [];
+  let readable = 0;
 
   for (let i = 0; i < directories.length; i++) {
     const dir = directories[i];
@@ -232,6 +233,7 @@ export async function scanCommonDirectories(
       onProgress?.(i + 1, directories.length);
 
       const files = await scanDirectory(dir.path, Directory.ExternalStorage);
+      readable++;
       console.log(`[FileScanner] ${dir.name}: Found ${files.length} top-level items`);
 
       // Count actual files recursively
@@ -276,6 +278,11 @@ export async function scanCommonDirectories(
       console.error(`[FileScanner] Cannot scan directory: ${dir.name}`, err);
       // Continue with next directory
     }
+  }
+
+  // One missing folder is normal; not being able to read any of them is not.
+  if (readable === 0) {
+    throw new Error('None of the folders could be read');
   }
 
   console.log(`[FileScanner] Scan complete. Found ${allFiles.length} top-level directories`);
